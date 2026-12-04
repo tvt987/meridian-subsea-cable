@@ -1,0 +1,678 @@
+openapi: 3.1.0
+info:
+  title: Meridian Subsea Optical Twin API
+  version: 3.0.0
+  description: >
+    Deterministic .NET 10 subsea DWDM optical link budget, EDFA ASE/NLI Generalized OSNR,
+    Shannon-Hartley capacity, COTDR fault localization, multi-corridor global rerouting,
+    and OpenConfig/NETCONF optical path export API.
+  contact:
+    name: Meridian Subsea Systems Engineering
+    url: https://github.com/tvt987/meridian-subsea-cable
+servers:
+  - url: http://localhost:8080
+    description: Local .NET 10 Subsea Optical Service
+paths:
+  /api/v1/health:
+    get:
+      summary: Service health and subsea topology heartbeat
+      operationId: getHealth
+      tags: [Health]
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version, runtime, hubs, cables]
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  service:
+                    type: string
+                    example: meridian-subsea-optical-api
+                  version:
+                    type: string
+                    example: 3.0.0
+                  runtime:
+                    type: string
+                    example: .NET 10
+                  hubs:
+                    type: integer
+                    example: 8
+                  cables:
+                    type: integer
+                    example: 11
+  /api/v1/cables:
+    get:
+      summary: List global landing hubs and subsea DWDM cable systems with baseline metrics
+      operationId: getCablesCatalog
+      tags: [Catalog]
+      responses:
+        "200":
+          description: Complete subsea cable catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CablesCatalogResponse"
+  /api/v1/link-budget:
+    post:
+      summary: Compute subsea DWDM EDFA link budget, OSNR sawtooth, and Shannon capacity
+      operationId: computeLinkBudget
+      tags: [OpticalBudget]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkBudgetRequest"
+      responses:
+        "200":
+          description: Computed link budget and repeater sawtooth profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkBudgetResponse"
+        "400":
+          description: Out-of-range optical parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/fault-reroute:
+    post:
+      summary: Localize subsea cable cut via OTDR and compute multi-corridor global rerouting
+      operationId: analyzeFaultReroute
+      tags: [FaultReroute]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FaultRerouteRequest"
+      responses:
+        "200":
+          description: OTDR localization and ranked bypass corridors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FaultRerouteResponse"
+        "400":
+          description: Invalid cable ID, hub ID, or fault distance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/export-netconf:
+    post:
+      summary: Export OpenConfig NETCONF XML, OpenConfig JSON, or COTDR marine repair ticket
+      operationId: exportNetconf
+      tags: [Export]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportNetconfRequest"
+      responses:
+        "200":
+          description: Generated NETCONF/OpenConfig or OTDR payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportNetconfResponse"
+        "400":
+          description: Invalid cable identifier or export format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    BandMode:
+      type: string
+      enum: [C_BAND, C_PLUS_L_BAND]
+    CorridorId:
+      type: string
+      enum:
+        - TRANS_ATLANTIC
+        - EURO_MED
+        - RED_SEA_BAB_EL_MANDEB
+        - CAPE_OF_GOOD_HOPE
+        - INDIAN_OCEAN
+        - TRANS_PACIFIC
+        - AMERICAS_BRIDGE
+    FaultType:
+      type: string
+      enum: [ANCHOR_DRAG, SEISMIC_TURBIDITY, SHUNT_FAULT, TRAWLER_SNAG]
+    ExportFormat:
+      type: string
+      enum: [NETCONF_XML, OPENCONFIG_JSON, OTDR_REPORT_JSON]
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    GeoWaypoint:
+      type: object
+      required: [lat, lon]
+      properties:
+        lat:
+          type: number
+        lon:
+          type: number
+    LandingHub:
+      type: object
+      required: [id, name, clsCode, region, lat, lon, maxPowerFeedKv]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        clsCode:
+          type: string
+        region:
+          type: string
+        lat:
+          type: number
+        lon:
+          type: number
+        maxPowerFeedKv:
+          type: integer
+    SubseaCable:
+      type: object
+      required:
+        - id
+        - name
+        - fromHubId
+        - toHubId
+        - corridor
+        - lengthKm
+        - fiberPairs
+        - repeaterSpacingKm
+        - attenuationDbPerKm
+        - noiseFigureDb
+        - defaultLaunchPowerDbm
+        - bandMode
+        - maxDepthMeters
+        - repairVessel
+        - repairHomePort
+        - waypoints
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        fromHubId:
+          type: string
+        toHubId:
+          type: string
+        corridor:
+          $ref: "#/components/schemas/CorridorId"
+        lengthKm:
+          type: number
+        fiberPairs:
+          type: integer
+        repeaterSpacingKm:
+          type: number
+        attenuationDbPerKm:
+          type: number
+        noiseFigureDb:
+          type: number
+        defaultLaunchPowerDbm:
+          type: number
+        bandMode:
+          $ref: "#/components/schemas/BandMode"
+        maxDepthMeters:
+          type: number
+        repairVessel:
+          type: string
+        repairHomePort:
+          type: string
+        waypoints:
+          type: array
+          items:
+            $ref: "#/components/schemas/GeoWaypoint"
+    CableSummary:
+      type: object
+      required: [cable, nominalCapacityTbps, nominalGsnrDb, nominalRttMs, repeaterCount]
+      properties:
+        cable:
+          $ref: "#/components/schemas/SubseaCable"
+        nominalCapacityTbps:
+          type: number
+        nominalGsnrDb:
+          type: number
+        nominalRttMs:
+          type: number
+        repeaterCount:
+          type: integer
+    CablesCatalogResponse:
+      type: object
+      required: [hubs, cables, totalGlobalCapacityTbps, totalSubseaLengthKm]
+      properties:
+        hubs:
+          type: array
+          items:
+            $ref: "#/components/schemas/LandingHub"
+        cables:
+          type: array
+          items:
+            $ref: "#/components/schemas/CableSummary"
+        totalGlobalCapacityTbps:
+          type: number
+        totalSubseaLengthKm:
+          type: number
+    LinkBudgetRequest:
+      type: object
+      properties:
+        cableId:
+          type: ["string", "null"]
+        cableLengthKm:
+          type: number
+          minimum: 100
+          maximum: 30000
+          default: 6600
+        repeaterSpacingKm:
+          type: number
+          minimum: 30
+          maximum: 140
+          default: 70
+        attenuationDbPerKm:
+          type: number
+          minimum: 0.12
+          maximum: 0.35
+          default: 0.16
+        noiseFigureDb:
+          type: number
+          minimum: 2.5
+          maximum: 10.0
+          default: 4.5
+        launchPowerDbm:
+          type: number
+          minimum: -8.0
+          maximum: 8.0
+          default: 0.0
+        fiberPairs:
+          type: integer
+          minimum: 1
+          maximum: 48
+          default: 16
+        bandMode:
+          $ref: "#/components/schemas/BandMode"
+        spliceMarginDb:
+          type: number
+          minimum: 0.0
+          maximum: 4.0
+          default: 0.5
+        implementationPenaltyDb:
+          type: number
+          minimum: 0.0
+          maximum: 6.0
+          default: 1.8
+    RepeaterSpanPoint:
+      type: object
+      required:
+        - spanIndex
+        - distanceStartKm
+        - distanceEndKm
+        - spanLengthKm
+        - spanLossDb
+        - inputPowerDbm
+        - outputPowerDbm
+        - edfaGainDb
+        - cumulativeAseOsnrDb
+        - cumulativeGsnrDb
+        - gainSaturated
+      properties:
+        spanIndex:
+          type: integer
+        distanceStartKm:
+          type: number
+        distanceEndKm:
+          type: number
+        spanLengthKm:
+          type: number
+        spanLossDb:
+          type: number
+        inputPowerDbm:
+          type: number
+        outputPowerDbm:
+          type: number
+        edfaGainDb:
+          type: number
+        cumulativeAseOsnrDb:
+          type: number
+        cumulativeGsnrDb:
+          type: number
+        gainSaturated:
+          type: boolean
+    LinkBudgetResponse:
+      type: object
+      required:
+        - cableId
+        - cableName
+        - cableLengthKm
+        - effectiveSpanLengthKm
+        - spanCount
+        - repeaterCount
+        - attenuationDbPerKm
+        - noiseFigureDb
+        - launchPowerDbm
+        - spanLossDb
+        - totalFiberLossDb
+        - terminalAseOsnrDb
+        - terminalNliSnrDb
+        - terminalGsnrDb
+        - effectiveSymbolSnrDb
+        - osnrMarginOverQpskDb
+        - modulationFormat
+        - spectralEfficiencyBitsPerHz
+        - channelsPerFiber
+        - fiberPairs
+        - bandMode
+        - capacityPerChannelGbps
+        - capacityPerFiberPairTbps
+        - totalCableCapacityTbps
+        - oneWayLatencyMs
+        - roundTripLatencyMs
+        - powerFeedVoltageKv
+        - optimalLaunchPowerDbm
+        - healthStatus
+        - sawtoothProfile
+      properties:
+        cableId:
+          type: string
+        cableName:
+          type: string
+        cableLengthKm:
+          type: number
+        effectiveSpanLengthKm:
+          type: number
+        spanCount:
+          type: integer
+        repeaterCount:
+          type: integer
+        attenuationDbPerKm:
+          type: number
+        noiseFigureDb:
+          type: number
+        launchPowerDbm:
+          type: number
+        spanLossDb:
+          type: number
+        totalFiberLossDb:
+          type: number
+        terminalAseOsnrDb:
+          type: number
+        terminalNliSnrDb:
+          type: number
+        terminalGsnrDb:
+          type: number
+        effectiveSymbolSnrDb:
+          type: number
+        osnrMarginOverQpskDb:
+          type: number
+        modulationFormat:
+          type: string
+        spectralEfficiencyBitsPerHz:
+          type: number
+        channelsPerFiber:
+          type: integer
+        fiberPairs:
+          type: integer
+        bandMode:
+          $ref: "#/components/schemas/BandMode"
+        capacityPerChannelGbps:
+          type: number
+        capacityPerFiberPairTbps:
+          type: number
+        totalCableCapacityTbps:
+          type: number
+        oneWayLatencyMs:
+          type: number
+        roundTripLatencyMs:
+          type: number
+        powerFeedVoltageKv:
+          type: number
+        optimalLaunchPowerDbm:
+          type: number
+        healthStatus:
+          type: string
+        sawtoothProfile:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepeaterSpanPoint"
+    FaultRerouteRequest:
+      type: object
+      required: [faultCableId, faultDistanceKm]
+      properties:
+        faultCableId:
+          type: string
+          default: CABLE-REDSEA-BAB
+        faultDistanceKm:
+          type: number
+          minimum: 0
+          default: 1580
+        faultType:
+          $ref: "#/components/schemas/FaultType"
+        sourceHubId:
+          type: ["string", "null"]
+        targetHubId:
+          type: ["string", "null"]
+        additionalCutCableIds:
+          type: ["array", "null"]
+          items:
+            type: string
+        baselineTrafficTbps:
+          type: number
+          default: 120
+    OtdrTracePoint:
+      type: object
+      required: [distanceKm, backscatterDb, isRepeater, isFaultEvent]
+      properties:
+        distanceKm:
+          type: number
+        backscatterDb:
+          type: number
+        isRepeater:
+          type: boolean
+        isFaultEvent:
+          type: boolean
+    OtdrLocalization:
+      type: object
+      required:
+        - faultCableId
+        - faultCableName
+        - faultType
+        - faultDistanceKm
+        - cableLengthKm
+        - faultFraction
+        - faultLat
+        - faultLon
+        - pulseRoundTripMs
+        - fresnelReflectionDb
+        - estimatedLossDb
+        - affectedRepeaterIndex
+        - depthMetersEstimate
+        - repairVessel
+        - repairHomePort
+        - estimatedMttrDays
+        - trace
+      properties:
+        faultCableId:
+          type: string
+        faultCableName:
+          type: string
+        faultType:
+          $ref: "#/components/schemas/FaultType"
+        faultDistanceKm:
+          type: number
+        cableLengthKm:
+          type: number
+        faultFraction:
+          type: number
+        faultLat:
+          type: number
+        faultLon:
+          type: number
+        pulseRoundTripMs:
+          type: number
+        fresnelReflectionDb:
+          type: number
+        estimatedLossDb:
+          type: number
+        affectedRepeaterIndex:
+          type: integer
+        depthMetersEstimate:
+          type: number
+        repairVessel:
+          type: string
+        repairHomePort:
+          type: string
+        estimatedMttrDays:
+          type: number
+        trace:
+          type: array
+          items:
+            $ref: "#/components/schemas/OtdrTracePoint"
+    CorridorPathOption:
+      type: object
+      required:
+        - optionId
+        - corridorLabel
+        - primaryCorridor
+        - hubPath
+        - cableIds
+        - totalDistanceKm
+        - roundTripLatencyMs
+        - latencyDeltaMs
+        - latencyDeltaPct
+        - bottleneckCapacityTbps
+        - capacityHeadroomTbps
+        - capacityHeadroomPct
+        - postFailoverUtilizationPct
+        - worstSegmentGsnrDb
+        - isActiveReroute
+      properties:
+        optionId:
+          type: string
+        corridorLabel:
+          type: string
+        primaryCorridor:
+          $ref: "#/components/schemas/CorridorId"
+        hubPath:
+          type: array
+          items:
+            type: string
+        cableIds:
+          type: array
+          items:
+            type: string
+        totalDistanceKm:
+          type: number
+        roundTripLatencyMs:
+          type: number
+        latencyDeltaMs:
+          type: number
+        latencyDeltaPct:
+          type: number
+        bottleneckCapacityTbps:
+          type: number
+        capacityHeadroomTbps:
+          type: number
+        capacityHeadroomPct:
+          type: number
+        postFailoverUtilizationPct:
+          type: number
+        worstSegmentGsnrDb:
+          type: number
+        isActiveReroute:
+          type: boolean
+    FaultRerouteResponse:
+      type: object
+      required:
+        - sourceHubId
+        - targetHubId
+        - baselineTrafficTbps
+        - primaryBaseline
+        - candidateCorridors
+        - otdr
+        - connectivityRestored
+        - rerouteStatus
+      properties:
+        sourceHubId:
+          type: string
+        targetHubId:
+          type: string
+        baselineTrafficTbps:
+          type: number
+        primaryBaseline:
+          $ref: "#/components/schemas/CorridorPathOption"
+        activeReroute:
+          oneOf:
+            - $ref: "#/components/schemas/CorridorPathOption"
+            - type: "null"
+        candidateCorridors:
+          type: array
+          items:
+            $ref: "#/components/schemas/CorridorPathOption"
+        otdr:
+          $ref: "#/components/schemas/OtdrLocalization"
+        connectivityRestored:
+          type: boolean
+        rerouteStatus:
+          type: string
+    ExportNetconfRequest:
+      type: object
+      properties:
+        cableId:
+          type: string
+          default: CABLE-REDSEA-BAB
+        format:
+          $ref: "#/components/schemas/ExportFormat"
+        faultCableId:
+          type: ["string", "null"]
+        faultDistanceKm:
+          type: ["number", "null"]
+        faultType:
+          $ref: "#/components/schemas/FaultType"
+        sourceHubId:
+          type: ["string", "null"]
+        targetHubId:
+          type: ["string", "null"]
+        repeaterSpacingKm:
+          type: ["number", "null"]
+        attenuationDbPerKm:
+          type: ["number", "null"]
+        noiseFigureDb:
+          type: ["number", "null"]
+        launchPowerDbm:
+          type: ["number", "null"]
+        fiberPairs:
+          type: ["integer", "null"]
+        bandMode:
+          oneOf:
+            - $ref: "#/components/schemas/BandMode"
+            - type: "null"
+    ExportNetconfResponse:
+      type: object
+      required: [format, mimeType, filename, payload, repeaterCount, activeCorridor, generatedTimestampUtc]
+      properties:
+        format:
+          $ref: "#/components/schemas/ExportFormat"
+        mimeType:
+          type: string
+        filename:
+          type: string
+        payload:
+          type: string
+        repeaterCount:
+          type: integer
+        activeCorridor:
+          type: string
+        generatedTimestampUtc:
+          type: string

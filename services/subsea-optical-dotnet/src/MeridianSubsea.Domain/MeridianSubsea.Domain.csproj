@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>MeridianSubsea.Domain</RootNamespace>
+    <AssemblyName>MeridianSubsea.Domain</AssemblyName>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>MeridianSubsea.Api</RootNamespace>
+    <AssemblyName>MeridianSubsea.Api</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MeridianSubsea.Domain\MeridianSubsea.Domain.csproj" />
+  </ItemGroup>
+</Project>
