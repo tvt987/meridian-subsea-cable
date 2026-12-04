@@ -17,6 +17,7 @@
   --text-muted: #5d8698;
   --font-display: "Outfit", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ease-studio: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 *,
@@ -34,6 +35,7 @@ body {
   font-family: var(--font-display);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   min-height: 100vh;
 }
 
@@ -993,5 +995,179 @@ input {
 
   .kpi-value {
     font-size: 1.2rem;
+  }
+}
+
+/* Wave 9 Smoothness, GPU Compositing, Telemetry Pill & Studio Shortcut Legend */
+.table-scroll,
+.code-viewer {
+  overscroll-behavior: contain;
+}
+
+.table-scroll,
+.chart-frame,
+.corridor-cards {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 300px;
+}
+
+.tab-btn,
+.lang-btn,
+.preset-btn,
+.scenario-btn,
+.seg-btn,
+.action-btn {
+  transition:
+    border-color 0.22s var(--ease-studio),
+    background-color 0.22s var(--ease-studio),
+    color 0.22s var(--ease-studio),
+    box-shadow 0.22s var(--ease-studio),
+    transform 0.22s var(--ease-studio);
+}
+
+.globe-status-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fps-telemetry-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cyan-bright);
+  background: rgba(6, 19, 26, 0.86);
+  border: 1px solid rgba(6, 182, 212, 0.42);
+  backdrop-filter: blur(8px);
+}
+
+.shortcut-trigger {
+  border: 1px solid var(--border-cyan);
+  background: var(--bg-abyss);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  letter-spacing: 0.04em;
+  transition:
+    border-color 0.22s var(--ease-studio),
+    color 0.22s var(--ease-studio),
+    background-color 0.22s var(--ease-studio);
+}
+
+.shortcut-trigger:hover,
+.shortcut-trigger.active {
+  border-color: var(--cyan-bright);
+  color: var(--cyan-bright);
+  background: rgba(6, 182, 212, 0.14);
+}
+
+.shortcut-popover {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  width: 296px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(9, 25, 34, 0.95);
+  border: 1px solid var(--border-cyan);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.52);
+  overscroll-behavior: contain;
+  animation: meridianFadeUp 0.24s var(--ease-studio) both;
+}
+
+@keyframes meridianFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.shortcut-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.shortcut-popover-title {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--cyan-bright);
+}
+
+.shortcut-close-btn {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-abyss);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.shortcut-close-btn:hover {
+  border-color: var(--cyan-bright);
+  color: var(--text-primary);
+}
+
+.shortcut-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.kbd-chip {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: var(--bg-abyss);
+  border: 1px solid var(--border-cyan);
+  border-radius: 5px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

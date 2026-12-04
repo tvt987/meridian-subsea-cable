@@ -20,6 +20,9 @@ interface Tab01GlobeProps {
   faultReroute: FaultRerouteResponse;
   additionalCutCableIds: readonly string[];
   cameraPreset: CameraPreset;
+  autoSpin: boolean;
+  cameraResetToken: number;
+  onToggleAutoSpin: () => void;
   onCameraPresetChange: (preset: CameraPreset) => void;
   onApplyScenario: (scenario: PresetScenarioId) => void;
   onSelectCable: (cableId: string) => void;
@@ -35,6 +38,9 @@ export default function Tab01Globe({
   faultReroute,
   additionalCutCableIds,
   cameraPreset,
+  autoSpin,
+  cameraResetToken,
+  onToggleAutoSpin,
   onCameraPresetChange,
   onApplyScenario,
   onSelectCable,
@@ -65,6 +71,9 @@ export default function Tab01Globe({
             faultReroute={faultActive ? faultReroute : null}
             additionalCutCableIds={additionalCutCableIds}
             cameraPreset={cameraPreset}
+            autoSpin={autoSpin}
+            cameraResetToken={cameraResetToken}
+            onToggleAutoSpin={onToggleAutoSpin}
             onCameraPresetChange={onCameraPresetChange}
             onSelectCable={onSelectCable}
             t={t}

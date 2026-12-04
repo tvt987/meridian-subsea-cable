@@ -163,6 +163,16 @@ export interface TranslationBundle {
     engineLabel: string;
     parityNote: string;
   };
+  shortcuts: {
+    triggerLabel: string;
+    title: string;
+    closeLabel: string;
+    tabsDesc: string;
+    spaceDesc: string;
+    resetDesc: string;
+    langDesc: string;
+    helpDesc: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
@@ -342,6 +352,16 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       engineLabel: "Meridian Subsea v3.0 — .NET 10 + TypeScript 1:1 Optical Physics Twin",
       parityNote: "Strict OWASP CSP • Deterministic GN-Model OSNR • Zero External API Dependencies",
     },
+    shortcuts: {
+      triggerLabel: "KEYS ?",
+      title: "SUBSEA STUDIO KEYBOARD SHORTCUTS",
+      closeLabel: "ESC",
+      tabsDesc: "Switch optical workbenches (01-04)",
+      spaceDesc: "Play / Pause 3D globe orbit",
+      resetDesc: "Smooth reset 3D globe camera",
+      langDesc: "Toggle EN / VI language",
+      helpDesc: "Toggle shortcut legend",
+    },
   },
   vi: {
     brandTitle: "MERIDIAN SUBSEA",
@@ -518,6 +538,16 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     footer: {
       engineLabel: "Meridian Subsea v3.0 — Bản Sao Vật Lý Quang Học 1:1 (.NET 10 + TypeScript)",
       parityNote: "OWASP CSP Nghiêm Ngặt • Mô Hình OSNR GN Xác Định • Không Phụ Thuộc API Ngoài",
+    },
+    shortcuts: {
+      triggerLabel: "PHÍM ?",
+      title: "PHÍM TẮT ĐIỀU KHIỂN STUDIO",
+      closeLabel: "ESC",
+      tabsDesc: "Chuyển đổi 4 thẻ phân tích quang",
+      spaceDesc: "Chạy / Tạm dừng xoay địa cầu 3D",
+      resetDesc: "Đặt lại góc nhìn 3D mượt",
+      langDesc: "Đổi ngôn ngữ EN / VI",
+      helpDesc: "Bật / Tắt bảng phím tắt",
     },
   },
 };

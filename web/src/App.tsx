@@ -1,7 +1,8 @@
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { getCableById, SUBSEA_CABLES } from "./engine/catalog";
 import { analyzeFaultReroute } from "./engine/faultReroute";
 import { buildCablesCatalog, computeLinkBudget } from "./engine/opticalBudget";
+import { resolveStudioShortcut } from "./engine/wave9Runtime";
 import type {
   CameraPreset,
   FaultRerouteRequest,
@@ -43,6 +44,34 @@ export default function App() {
   const [locale, setLocale] = useState<Locale>("en");
   const [activeTab, setActiveTab] = useState<ActiveTab>("globe");
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("GLOBAL");
+  const [autoSpin, setAutoSpin] = useState<boolean>(true);
+  const [cameraResetToken, setCameraResetToken] = useState<number>(0);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const tabList: readonly ActiveTab[] = ["globe", "budget", "reroute", "otdr"];
+    const onKeyDown = (e: KeyboardEvent) => {
+      const action = resolveStudioShortcut(e);
+      if (!action) return;
+      if (action.type === "tab") {
+        setActiveTab(tabList[action.index]);
+      } else if (action.type === "togglePause") {
+        e.preventDefault();
+        setAutoSpin((prev) => !prev);
+      } else if (action.type === "resetCamera") {
+        setCameraPreset("GLOBAL");
+        setCameraResetToken((prev) => prev + 1);
+      } else if (action.type === "toggleLang") {
+        setLocale((prev) => (prev === "en" ? "vi" : "en"));
+      } else if (action.type === "toggleHelp") {
+        setShortcutsOpen((prev) => !prev);
+      } else if (action.type === "closeHelp") {
+        setShortcutsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const [selectedCableId, setSelectedCableId] = useState<string>("CABLE-REDSEA-BAB");
   const [budgetRequest, setBudgetRequest] = useState<LinkBudgetRequest>(() =>
@@ -181,6 +210,17 @@ export default function App() {
             <span>{faultActive ? t.headerMetrics.statusCutActive : t.headerMetrics.statusNominal}</span>
           </div>
 
+          <button
+            type="button"
+            className={`shortcut-trigger${shortcutsOpen ? " active" : ""}`}
+            onClick={() => setShortcutsOpen((prev) => !prev)}
+            aria-expanded={shortcutsOpen}
+            aria-label={t.shortcuts.title}
+            title="?"
+          >
+            {t.shortcuts.triggerLabel}
+          </button>
+
           <div className="lang-toggle" role="group" aria-label="Language toggle">
             <button
               type="button"
@@ -247,6 +287,9 @@ export default function App() {
               faultReroute={faultReroute}
               additionalCutCableIds={faultRequest.additionalCutCableIds ?? []}
               cameraPreset={cameraPreset}
+              autoSpin={autoSpin}
+              cameraResetToken={cameraResetToken}
+              onToggleAutoSpin={() => setAutoSpin((prev) => !prev)}
               onCameraPresetChange={setCameraPreset}
               onApplyScenario={handleApplyScenario}
               onSelectCable={handleSelectCable}
@@ -288,6 +331,43 @@ export default function App() {
         <span>{t.footer.engineLabel}</span>
         <span className="mono">{t.footer.parityNote}</span>
       </footer>
+
+      {shortcutsOpen && (
+        <aside className="shortcut-popover" role="dialog" aria-label={t.shortcuts.title}>
+          <div className="shortcut-popover-head">
+            <span className="shortcut-popover-title">{t.shortcuts.title}</span>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShortcutsOpen(false)}
+            >
+              {t.shortcuts.closeLabel}
+            </button>
+          </div>
+          <div className="shortcut-list">
+            <div className="shortcut-row">
+              <span>{t.shortcuts.tabsDesc}</span>
+              <kbd className="kbd-chip">1-4</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcuts.spaceDesc}</span>
+              <kbd className="kbd-chip">Space</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcuts.resetDesc}</span>
+              <kbd className="kbd-chip">R</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcuts.langDesc}</span>
+              <kbd className="kbd-chip">L</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcuts.helpDesc}</span>
+              <kbd className="kbd-chip">?</kbd>
+            </div>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

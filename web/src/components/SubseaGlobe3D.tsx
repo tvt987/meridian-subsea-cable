@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { LANDING_HUBS, SUBSEA_CABLES } from "../engine/catalog";
 import type { CameraPreset, FaultRerouteResponse, GeoWaypoint, SubseaCable } from "../engine/types";
+import { formatFpsTelemetry } from "../engine/wave9Runtime";
 import type { TranslationBundle } from "../i18n/translations";
 
 interface SubseaGlobe3DProps {
@@ -11,6 +12,9 @@ interface SubseaGlobe3DProps {
   faultReroute: FaultRerouteResponse | null;
   additionalCutCableIds: readonly string[];
   cameraPreset: CameraPreset;
+  autoSpin: boolean;
+  cameraResetToken: number;
+  onToggleAutoSpin: () => void;
   onCameraPresetChange: (preset: CameraPreset) => void;
   onSelectCable: (cableId: string) => void;
   t: TranslationBundle;
@@ -335,13 +339,16 @@ export default function SubseaGlobe3D({
   faultReroute,
   additionalCutCableIds,
   cameraPreset,
+  autoSpin,
+  cameraResetToken,
+  onToggleAutoSpin,
   onCameraPresetChange,
   onSelectCable,
   t,
 }: SubseaGlobe3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
-  const [autoSpin, setAutoSpin] = useState(true);
 
   const autoSpinRef = useRef(autoSpin);
   autoSpinRef.current = autoSpin;
@@ -350,7 +357,7 @@ export default function SubseaGlobe3D({
 
   useEffect(() => {
     targetCamRef.current = cameraPosForPreset(cameraPreset);
-  }, [cameraPreset]);
+  }, [cameraPreset, cameraResetToken]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -584,6 +591,7 @@ export default function SubseaGlobe3D({
       if (!container) return;
       const w = container.clientWidth || 760;
       const h = container.clientHeight || 510;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -595,56 +603,189 @@ export default function SubseaGlobe3D({
     };
     controls.addEventListener("start", stopPresetOnDrag);
 
-    const clock = new THREE.Clock();
+    const reducedMotionQuery =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReducedMotion = reducedMotionQuery?.matches ?? false;
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener("change", onReducedMotionChange);
+
+    let isPageHidden = typeof document !== "undefined" ? document.hidden : false;
+    let isInViewport = true;
+    let lastFrameTime = performance.now();
+    let simElapsed = 0;
+    let fpsWindowStart = lastFrameTime;
+    let fpsFrames = 0;
+    let fpsFrameMsSum = 0;
     let frameId = 0;
 
-    const animate = () => {
+    const shouldRunLoop = () => !isPageHidden && isInViewport;
+
+    const stopLoop = () => {
+      if (frameId !== 0) {
+        window.cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+    };
+
+    const animate = (now: number) => {
+      if (!shouldRunLoop()) {
+        frameId = 0;
+        return;
+      }
       frameId = window.requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.getElapsedTime();
+      const rawMs = Math.max(0, now - lastFrameTime);
+      const dt = Math.min(Math.max(0, (now - lastFrameTime) / 1000), 0.05);
+      lastFrameTime = now;
+
+      if (autoSpinRef.current && !prefersReducedMotion) {
+        simElapsed += dt;
+      }
+      const elapsed = simElapsed;
 
       if (targetCamRef.current) {
-        camera.position.lerp(targetCamRef.current, Math.min(1, dt * 4.5));
-        worldGroup.rotation.y = THREE.MathUtils.lerp(worldGroup.rotation.y, 0, Math.min(1, dt * 4.5));
+        const camAlpha = prefersReducedMotion ? 1 : 1 - Math.exp(-5.0 * dt);
+        camera.position.lerp(targetCamRef.current, camAlpha);
+        worldGroup.rotation.y = THREE.MathUtils.lerp(worldGroup.rotation.y, 0, camAlpha);
         if (camera.position.distanceTo(targetCamRef.current) < 0.02 && Math.abs(worldGroup.rotation.y) < 0.01) {
           targetCamRef.current = null;
           worldGroup.rotation.y = 0;
         }
-      } else if (autoSpinRef.current) {
+      } else if (autoSpinRef.current && !prefersReducedMotion) {
         worldGroup.rotation.y = (worldGroup.rotation.y + dt * 0.055) % (Math.PI * 2);
       }
 
       for (const track of packetTracks) {
-        const u = (track.offset + elapsed * track.speed) % 1;
+        const u = (((track.offset + elapsed * track.speed) % 1) + 1) % 1;
         track.curve.getPointAt(u, track.mesh.position);
       }
 
       if (faultCore && faultShockwaveA && faultShockwaveB) {
-        const pulse = 1 + Math.sin(elapsed * 7.0) * 0.25;
-        faultCore.scale.setScalar(pulse);
+        if (prefersReducedMotion) {
+          faultCore.scale.setScalar(1.08);
+          faultShockwaveA.scale.setScalar(1.9);
+          (faultShockwaveA.material as THREE.MeshBasicMaterial).opacity = 0.65;
+          faultShockwaveB.scale.setScalar(2.8);
+          (faultShockwaveB.material as THREE.MeshBasicMaterial).opacity = 0.35;
+        } else {
+          const pulse = 1 + Math.sin(elapsed * 7.0) * 0.25;
+          faultCore.scale.setScalar(pulse);
 
-        const waveA = (elapsed * 1.1) % 1;
-        faultShockwaveA.scale.setScalar(1 + waveA * 3.4);
-        (faultShockwaveA.material as THREE.MeshBasicMaterial).opacity = (1 - waveA) * 0.92;
+          const waveA = (elapsed * 1.1) % 1;
+          faultShockwaveA.scale.setScalar(1 + waveA * 3.4);
+          (faultShockwaveA.material as THREE.MeshBasicMaterial).opacity = (1 - waveA) * 0.92;
 
-        const waveB = (elapsed * 1.1 + 0.5) % 1;
-        faultShockwaveB.scale.setScalar(1 + waveB * 3.4);
-        (faultShockwaveB.material as THREE.MeshBasicMaterial).opacity = (1 - waveB) * 0.85;
+          const waveB = (elapsed * 1.1 + 0.5) % 1;
+          faultShockwaveB.scale.setScalar(1 + waveB * 3.4);
+          (faultShockwaveB.material as THREE.MeshBasicMaterial).opacity = (1 - waveB) * 0.85;
+        }
       }
 
       controls.update();
       renderer.render(scene, camera);
+
+      // Throttled 500ms Live FPS / Frame-Time telemetry pill (zero 60Hz React re-renders)
+      fpsFrames += 1;
+      fpsFrameMsSum += rawMs;
+      const elapsedWindow = now - fpsWindowStart;
+      if (elapsedWindow >= 500 && fpsPillRef.current) {
+        const fps = (fpsFrames * 1000) / Math.max(elapsedWindow, 1);
+        const avgMs = fpsFrameMsSum / Math.max(fpsFrames, 1);
+        const mode = prefersReducedMotion ? "reduced" : !autoSpinRef.current ? "paused" : "live";
+        fpsPillRef.current.textContent = formatFpsTelemetry(fps, avgMs, mode);
+        fpsWindowStart = now;
+        fpsFrames = 0;
+        fpsFrameMsSum = 0;
+      }
     };
-    animate();
+
+    const startLoop = () => {
+      if (frameId !== 0 || !shouldRunLoop()) return;
+      lastFrameTime = performance.now();
+      fpsWindowStart = lastFrameTime;
+      fpsFrames = 0;
+      fpsFrameMsSum = 0;
+      frameId = window.requestAnimationFrame(animate);
+    };
+
+    const handleVisibilityChange = () => {
+      isPageHidden = document.hidden;
+      if (isPageHidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    const intersectionObserver =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              isInViewport = entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.05);
+              if (isInViewport) {
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { threshold: 0.05 },
+          )
+        : null;
+    intersectionObserver?.observe(container);
+
+    startLoop();
 
     return () => {
-      window.cancelAnimationFrame(frameId);
+      stopLoop();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener("change", onReducedMotionChange);
       window.removeEventListener("resize", handleResize);
       controls.removeEventListener("start", stopPresetOnDrag);
       controls.dispose();
+
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
+      const disposedTexs = new Set<THREE.Texture>();
+      scene.traverse((obj) => {
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.Points ||
+          obj instanceof THREE.Sprite
+        ) {
+          if ("geometry" in obj && obj.geometry && !disposedGeos.has(obj.geometry)) {
+            disposedGeos.add(obj.geometry);
+            obj.geometry.dispose();
+          }
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const mat of mats) {
+            if (!mat || disposedMats.has(mat)) continue;
+            disposedMats.add(mat);
+            for (const val of Object.values(mat)) {
+              if (val instanceof THREE.Texture && !disposedTexs.has(val)) {
+                disposedTexs.add(val);
+                val.dispose();
+              }
+            }
+            mat.dispose();
+          }
+        }
+      });
       for (const item of disposables) {
-        item.dispose();
+        if (
+          !(item instanceof THREE.BufferGeometry && disposedGeos.has(item)) &&
+          !(item instanceof THREE.Material && disposedMats.has(item)) &&
+          !(item instanceof THREE.Texture && disposedTexs.has(item))
+        ) {
+          item.dispose();
+        }
       }
+      renderer.renderLists?.dispose();
       renderer.dispose();
       container.replaceChildren();
     };
@@ -671,19 +812,27 @@ export default function SubseaGlobe3D({
           <button
             type="button"
             className="preset-btn"
-            onClick={() => setAutoSpin((s) => !s)}
+            onClick={onToggleAutoSpin}
+            title="Space"
           >
             {autoSpin ? t.globe.autoSpinOn : t.globe.autoSpinOff}
           </button>
         </div>
 
-        <div className={`status-beacon ${faultActive ? "fault" : "nominal"}`}>
-          <span className="beacon-dot" />
-          <span>
-            {faultActive && faultReroute?.activeReroute
-              ? `${faultReroute.otdr.faultCableId} -> ${faultReroute.activeReroute.hubPath.join("-")}`
-              : t.headerMetrics.statusNominal}
-          </span>
+        <div className="globe-status-group">
+          {!webglFailed && (
+            <span ref={fpsPillRef} className="fps-telemetry-pill" aria-label="Live Frame Rate">
+              60 FPS | 16.7ms
+            </span>
+          )}
+          <div className={`status-beacon ${faultActive ? "fault" : "nominal"}`}>
+            <span className="beacon-dot" />
+            <span>
+              {faultActive && faultReroute?.activeReroute
+                ? `${faultReroute.otdr.faultCableId} -> ${faultReroute.activeReroute.hubPath.join("-")}`
+                : t.headerMetrics.statusNominal}
+            </span>
+          </div>
         </div>
       </div>
 
