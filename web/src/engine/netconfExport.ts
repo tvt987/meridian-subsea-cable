@@ -1,6 +1,6 @@
-import { getCableById } from "./catalog";
+import { LANDING_HUBS, SUBSEA_CABLES, getCableById } from "./catalog";
 import { analyzeFaultReroute, computeOtdrLocalization } from "./faultReroute";
-import { computeLinkBudget, roundAwayFromZero } from "./opticalBudget";
+import { computeBudgetForCable, computeLinkBudget, roundAwayFromZero } from "./opticalBudget";
 import type {
   ExportNetconfRequest,
   ExportNetconfResponse,
@@ -234,5 +234,106 @@ export function generateNetconfExport(request: ExportNetconfRequest): ExportNetc
         activeCorridor,
         generatedTimestampUtc,
       };
+    case "GEOJSON_RFC7946":
+      return {
+        format: "GEOJSON_RFC7946",
+        mimeType: "application/geo+json",
+        filename: `meridian-${cable.id.toLowerCase()}-topology.geojson`,
+        payload: buildGeoJsonRfc7946(cable, reroute),
+        repeaterCount: budget.repeaterCount,
+        activeCorridor,
+        generatedTimestampUtc,
+      };
   }
+}
+
+function buildGeoJsonRfc7946(
+  selectedCable: SubseaCable,
+  reroute: FaultRerouteResponse | null,
+): string {
+  const bypassCableSet = new Set(reroute?.activeReroute?.cableIds ?? []);
+  const faultCableId = reroute?.otdr.faultCableId ?? null;
+
+  const features: Array<Record<string, unknown>> = [];
+
+  for (const hub of LANDING_HUBS) {
+    features.push({
+      type: "Feature",
+      id: hub.id,
+      properties: {
+        kind: "CLS_LANDING_HUB",
+        id: hub.id,
+        name: hub.name,
+        clsCode: hub.clsCode,
+        region: hub.region,
+        maxPowerFeedKv: hub.maxPowerFeedKv,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [hub.lon, hub.lat],
+      },
+    });
+  }
+
+  for (const c of SUBSEA_CABLES) {
+    const b = computeBudgetForCable(c);
+    const state =
+      faultCableId === c.id ? "SEVERED" : bypassCableSet.has(c.id) ? "BYPASS" : "ACTIVE";
+    features.push({
+      type: "Feature",
+      id: c.id,
+      properties: {
+        kind: "SUBSEA_DWDM_TRUNK",
+        id: c.id,
+        name: c.name,
+        corridor: c.corridor,
+        fromHubId: c.fromHubId,
+        toHubId: c.toHubId,
+        lengthKm: c.lengthKm,
+        fiberPairs: c.fiberPairs,
+        repeaterCount: b.repeaterCount,
+        nominalCapacityTbps: b.totalCableCapacityTbps,
+        nominalGsnrDb: b.terminalGsnrDb,
+        powerFeedVoltageKv: b.powerFeedVoltageKv,
+        state,
+        selected: c.id === selectedCable.id,
+      },
+      geometry: {
+        type: "LineString",
+        coordinates: c.waypoints.map((wp) => [wp.lon, wp.lat]),
+      },
+    });
+  }
+
+  if (reroute?.otdr) {
+    const otdr = reroute.otdr;
+    features.push({
+      type: "Feature",
+      id: `FAULT-${otdr.faultCableId}`,
+      properties: {
+        kind: "SUBSEA_FAULT_EVENT",
+        faultCableId: otdr.faultCableId,
+        faultType: otdr.faultType,
+        faultDistanceKm: otdr.faultDistanceKm,
+        pulseRoundTripMs: otdr.pulseRoundTripMs,
+        seabedDepthMeters: otdr.depthMetersEstimate,
+        repairVessel: otdr.repairVessel,
+        estimatedMttrDays: otdr.estimatedMttrDays,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [otdr.faultLon, otdr.faultLat],
+      },
+    });
+  }
+
+  return JSON.stringify(
+    {
+      type: "FeatureCollection",
+      name: "Meridian Subsea Global DWDM Optical Topology (RFC 7946)",
+      features,
+    },
+    null,
+    2,
+  );
 }

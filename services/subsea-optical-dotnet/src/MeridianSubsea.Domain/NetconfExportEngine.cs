@@ -73,6 +73,14 @@ public static class NetconfExportEngine
                 RepeaterCount: budget.RepeaterCount,
                 ActiveCorridor: activeCorridor,
                 GeneratedTimestampUtc: timestampUtc),
+            ExportFormat.GEOJSON_RFC7946 => new ExportNetconfResponse(
+                Format: ExportFormat.GEOJSON_RFC7946,
+                MimeType: "application/geo+json",
+                Filename: $"meridian-{cable.Id.ToLowerInvariant()}-topology.geojson",
+                Payload: BuildGeoJsonRfc7946(cable, reroute),
+                RepeaterCount: budget.RepeaterCount,
+                ActiveCorridor: activeCorridor,
+                GeneratedTimestampUtc: timestampUtc),
             _ => throw new ArgumentOutOfRangeException(nameof(request), "Unsupported export format.")
         };
     }
@@ -222,6 +230,112 @@ public static class NetconfExportEngine
         };
 
         return JsonSerializer.Serialize(report, IndentedJson);
+    }
+
+    private static string BuildGeoJsonRfc7946(SubseaCable selectedCable, FaultRerouteResponse? reroute)
+    {
+        var bypassCableSet = new HashSet<string>(
+            reroute?.ActiveReroute?.CableIds ?? Array.Empty<string>(),
+            StringComparer.OrdinalIgnoreCase);
+        var faultCableId = reroute?.Otdr.FaultCableId;
+
+        var features = new List<object>();
+
+        foreach (var hub in SubseaCatalog.Hubs)
+        {
+            features.Add(new
+            {
+                type = "Feature",
+                id = hub.Id,
+                properties = new
+                {
+                    kind = "CLS_LANDING_HUB",
+                    id = hub.Id,
+                    name = hub.Name,
+                    clsCode = hub.ClsCode,
+                    region = hub.Region,
+                    maxPowerFeedKv = hub.MaxPowerFeedKv
+                },
+                geometry = new
+                {
+                    type = "Point",
+                    coordinates = new[] { hub.Lon, hub.Lat }
+                }
+            });
+        }
+
+        foreach (var c in SubseaCatalog.Cables)
+        {
+            var b = OpticalLinkBudgetEngine.ComputeForCable(c);
+            var state = string.Equals(faultCableId, c.Id, StringComparison.OrdinalIgnoreCase)
+                ? "SEVERED"
+                : bypassCableSet.Contains(c.Id)
+                    ? "BYPASS"
+                    : "ACTIVE";
+
+            features.Add(new
+            {
+                type = "Feature",
+                id = c.Id,
+                properties = new
+                {
+                    kind = "SUBSEA_DWDM_TRUNK",
+                    id = c.Id,
+                    name = c.Name,
+                    corridor = c.Corridor.ToString(),
+                    fromHubId = c.FromHubId,
+                    toHubId = c.ToHubId,
+                    lengthKm = c.LengthKm,
+                    fiberPairs = c.FiberPairs,
+                    repeaterCount = b.RepeaterCount,
+                    nominalCapacityTbps = b.TotalCableCapacityTbps,
+                    nominalGsnrDb = b.TerminalGsnrDb,
+                    powerFeedVoltageKv = b.PowerFeedVoltageKv,
+                    state,
+                    selected = string.Equals(c.Id, selectedCable.Id, StringComparison.OrdinalIgnoreCase)
+                },
+                geometry = new
+                {
+                    type = "LineString",
+                    coordinates = c.Waypoints.Select(wp => new[] { wp.Lon, wp.Lat }).ToArray()
+                }
+            });
+        }
+
+        if (reroute?.Otdr is not null)
+        {
+            var otdr = reroute.Otdr;
+            features.Add(new
+            {
+                type = "Feature",
+                id = $"FAULT-{otdr.FaultCableId}",
+                properties = new
+                {
+                    kind = "SUBSEA_FAULT_EVENT",
+                    faultCableId = otdr.FaultCableId,
+                    faultType = otdr.FaultType.ToString(),
+                    faultDistanceKm = otdr.FaultDistanceKm,
+                    pulseRoundTripMs = otdr.PulseRoundTripMs,
+                    seabedDepthMeters = otdr.DepthMetersEstimate,
+                    repairVessel = otdr.RepairVessel,
+                    estimatedMttrDays = otdr.EstimatedMttrDays
+                },
+                geometry = new
+                {
+                    type = "Point",
+                    coordinates = new[] { otdr.FaultLon, otdr.FaultLat }
+                }
+            });
+        }
+
+        var collection = new
+        {
+            type = "FeatureCollection",
+            name = "Meridian Subsea Global DWDM Optical Topology (RFC 7946)",
+            features
+        };
+
+        return JsonSerializer.Serialize(collection, IndentedJson);
     }
 
     private static string EscapeXml(string value) => SecurityElement.Escape(value) ?? value;

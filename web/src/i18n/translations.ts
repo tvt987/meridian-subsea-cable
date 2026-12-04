@@ -173,6 +173,61 @@ export interface TranslationBundle {
     langDesc: string;
     helpDesc: string;
   };
+  stage: {
+    camCutaway: string;
+    camGlobal: string;
+    camRov: string;
+    camShip: string;
+    camCutawayBadge: string;
+    camGlobalBadge: string;
+    camRovBadge: string;
+    camShipBadge: string;
+    lightCobalt: string;
+    lightGolden: string;
+    lightNight: string;
+    layerSonar: string;
+    layerPfe: string;
+    layerPulses: string;
+    modeInspect: string;
+    modeInjectArmed: string;
+    legendRovShip: string;
+    repairScrubber: string;
+    leftRailToggle: string;
+    apiTwinBadge: string;
+    apiLiveBadge: string;
+  };
+  drawer: {
+    opticalTab: string;
+    otdrTab: string;
+    pfeTab: string;
+    resilienceTab: string;
+    exportTab: string;
+    closeDrawer: string;
+    gnCurveTitle: string;
+    pfeTitle: string;
+    pfeSub: string;
+    pfeCurrent: string;
+    pfeResistance: string;
+    pfeShuntEnable: string;
+    pfeShuntDist: string;
+    pfeChartTitle: string;
+    pfeShoreA: string;
+    pfeShoreB: string;
+    pfeTotalKv: string;
+    pfeVirtualEarth: string;
+    pfeTripWarn: string;
+    resilienceTitle: string;
+    resilienceSub: string;
+    shipEtaTitle: string;
+    transitDist: string;
+    mobilization: string;
+    rovSplice: string;
+    totalEta: string;
+    scenarioMatrixTitle: string;
+    slaExposure: string;
+    formatGeoJson: string;
+    printSitRepBtn: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
@@ -207,17 +262,17 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       legendHub: "Landing Station",
       fallbackTitle: "2D Hydrographic Projection Fallback",
       fallbackNote: "WebGL hardware context unavailable — interactive SVG bathymetric map active.",
-      scenarioDockTitle: "Fault Injection & Corridor Control",
+      scenarioDockTitle: "Fault & Corridor Control",
       scenarioDockSub: "Trigger maritime cuts to watch instant crimson fault flashes and emerald global rerouting.",
       scenarioNominal: "Nominal Global Operation",
-      scenarioRedSea: "Bab el-Mandeb Anchor Drag (MRS -> BOM)",
-      scenarioAtlantic: "North Atlantic Trawler Cut (NY -> CRW)",
-      scenarioPacific: "Japan Trench Seismic Slip (TYO -> LAX)",
-      scenarioDual: "Dual Red Sea + Cape Outage (MRS -> SGP)",
+      scenarioRedSea: "Bab el-Mandeb Anchor (MRS->BOM)",
+      scenarioAtlantic: "Atlantic Trawler Cut (NY->CRW)",
+      scenarioPacific: "Japan Trench Seismic (TYO->LAX)",
+      scenarioDual: "Dual Red Sea + Cape (MRS->SGP)",
       injectCutBtn: "Inject Active Cut",
       restoreAllBtn: "Clear Cuts (Nominal)",
       activeTrunkTitle: "Active Optical Route Telemetry",
-      directoryTitle: "Global Submarine Cable Registry",
+      directoryTitle: "Subsea Trunk Registry",
       directorySub: "Click any subsea trunk to load its EDFA link budget and focus telemetry.",
       colCable: "Cable System",
       colRoute: "CLS Endpoints",
@@ -356,11 +411,66 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       triggerLabel: "KEYS ?",
       title: "SUBSEA STUDIO KEYBOARD SHORTCUTS",
       closeLabel: "ESC",
-      tabsDesc: "Switch optical workbenches (01-04)",
-      spaceDesc: "Play / Pause 3D globe orbit",
-      resetDesc: "Smooth reset 3D globe camera",
+      tabsDesc: "Open optical drawers (1-4)",
+      spaceDesc: "Play / Pause 3D camera orbit",
+      resetDesc: "Reset active 3D camera",
       langDesc: "Toggle EN / VI language",
       helpDesc: "Toggle shortcut legend",
+    },
+    stage: {
+      camCutaway: "Cutaway",
+      camGlobal: "Global Orbit",
+      camRov: "ROV Macro",
+      camShip: "Ship Deck",
+      camCutawayBadge: "BAB EL-MANDEB BATHYMETRY CUTAWAY",
+      camGlobalBadge: "GLOBAL DWDM ORBIT (11 TRUNKS)",
+      camRovBadge: "ROV VICTOR-6000 TRENCH MACRO",
+      camShipBadge: "CS RENE DESCARTES SURFACE DECK",
+      lightCobalt: "Cobalt",
+      lightGolden: "Golden",
+      lightNight: "Night",
+      layerSonar: "MBES",
+      layerPfe: "PFE kV",
+      layerPulses: "DWDM",
+      modeInspect: "PICK: INSPECT",
+      modeInjectArmed: "PICK: INJECT CUT",
+      legendRovShip: "ROV / Ship",
+      repairScrubber: "ROV Dispatch",
+      leftRailToggle: "Trunks",
+      apiTwinBadge: "DETERMINISTIC TWIN",
+      apiLiveBadge: "LIVE API",
+    },
+    drawer: {
+      opticalTab: "Optical",
+      otdrTab: "OTDR",
+      pfeTab: "PFE kV",
+      resilienceTab: "Resilience",
+      exportTab: "Export",
+      closeDrawer: "Close",
+      gnCurveTitle: "GN-Model Concave GSNR(P_ch)",
+      pfeTitle: "Double-Ended PFE (+/-15 kV) & Shunt Lab",
+      pfeSub: "Symmetric shore DC feeding and asymmetric seawater shunt-fault voltage redistribution.",
+      pfeCurrent: "Trunk DC Current (A)",
+      pfeResistance: "Conductor Resistance (Ohm/km)",
+      pfeShuntEnable: "Inject Seawater Shunt Fault",
+      pfeShuntDist: "Shunt Distance from Shore A (km)",
+      pfeChartTitle: "DC Trunk Voltage Profile V(x)",
+      pfeShoreA: "Shore A Feed",
+      pfeShoreB: "Shore B Feed",
+      pfeTotalKv: "Total Trunk Voltage",
+      pfeVirtualEarth: "Virtual Earth",
+      pfeTripWarn: "INSULATION TRIP: Shore voltage exceeds +/-15 kV CLS PFE rating.",
+      resilienceTitle: "Cable-Ship ETA & 3-Scenario Resilience",
+      resilienceSub: "Compare Nominal, Active Cut, and Compound Dual Red Sea + Cape outages.",
+      shipEtaTitle: "Marine Cable-Ship Mobilization ETA",
+      transitDist: "Sea Transit",
+      mobilization: "Mobilization",
+      rovSplice: "ROV + Splice",
+      totalEta: "Total ETA",
+      scenarioMatrixTitle: "3-Scenario Outage Resilience Comparator",
+      slaExposure: "SLA Risk",
+      formatGeoJson: "GeoJSON RFC 7946",
+      printSitRepBtn: "Print A4 SitRep PDF",
     },
   },
   vi: {
@@ -543,11 +653,66 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       triggerLabel: "PHÍM ?",
       title: "PHÍM TẮT ĐIỀU KHIỂN STUDIO",
       closeLabel: "ESC",
-      tabsDesc: "Chuyển đổi 4 thẻ phân tích quang",
-      spaceDesc: "Chạy / Tạm dừng xoay địa cầu 3D",
+      tabsDesc: "Mở bảng phân tích (1-4)",
+      spaceDesc: "Chạy / Tạm dừng xoay 3D",
       resetDesc: "Đặt lại góc nhìn 3D mượt",
       langDesc: "Đổi ngôn ngữ EN / VI",
       helpDesc: "Bật / Tắt bảng phím tắt",
+    },
+    stage: {
+      camCutaway: "Mặt Cắt",
+      camGlobal: "Địa Cầu",
+      camRov: "Cận ROV",
+      camShip: "Tàu Cáp",
+      camCutawayBadge: "MẶT CẮT ĐỊA HÌNH BIỂN ĐỎ",
+      camGlobalBadge: "QUỸ ĐẠO DWDM TOÀN CẦU",
+      camRovBadge: "CẬN CẢNH ROV VICTOR-6000",
+      camShipBadge: "BOONG TÀU CS RENE DESCARTES",
+      lightCobalt: "Biển Sâu",
+      lightGolden: "Hoàng Hôn",
+      lightNight: "Đêm NOC",
+      layerSonar: "MBES",
+      layerPfe: "Nguồn PFE",
+      layerPulses: "Xung DWDM",
+      modeInspect: "CHỌN: SOI",
+      modeInjectArmed: "CHỌN: CẮT CÁP",
+      legendRovShip: "ROV / Tàu",
+      repairScrubber: "Tiến Độ ROV",
+      leftRailToggle: "Tuyến Cáp",
+      apiTwinBadge: "BẢN SAO SỐ 1:1",
+      apiLiveBadge: "API TRỰC TIẾP",
+    },
+    drawer: {
+      opticalTab: "Quang Học",
+      otdrTab: "OTDR",
+      pfeTab: "Nguồn PFE",
+      resilienceTab: "Phục Hồi",
+      exportTab: "Xuất Tệp",
+      closeDrawer: "Đóng",
+      gnCurveTitle: "Đường Cong Lõm GN GSNR(P_ch)",
+      pfeTitle: "Nguồn DC Hai Đầu PFE (+/-15 kV)",
+      pfeSub: "Cấp nguồn DC đối xứng hai bờ và phân bố lại điện áp khi chạm đất nước biển.",
+      pfeCurrent: "Dòng DC Tuyến (A)",
+      pfeResistance: "Điện Trở Lõi Đồng (Ohm/km)",
+      pfeShuntEnable: "Tiêm Sự Cố Chạm Đất Nước Biển",
+      pfeShuntDist: "Vị Trí Chạm Đất Từ Bờ A (km)",
+      pfeChartTitle: "Phân Bố Điện Áp Tuyến V(x)",
+      pfeShoreA: "Nguồn Bờ A",
+      pfeShoreB: "Nguồn Bờ B",
+      pfeTotalKv: "Tổng Điện Áp Tuyến",
+      pfeVirtualEarth: "Điểm Đất Ảo",
+      pfeTripWarn: "QUÁ ÁP CÁCH ĐIỆN: Điện áp bờ vượt giới hạn +/-15 kV của trạm CLS.",
+      resilienceTitle: "ETA Tàu Sửa Cáp & So Sánh 3 Kịch Bản",
+      resilienceSub: "Đối chiếu Bình Thường, Đứt Đơn và Đứt Kép Biển Đỏ + Mũi Hảo Vọng.",
+      shipEtaTitle: "Tiến Độ Điều Động Tàu Sửa Cáp",
+      transitDist: "Hải Trình",
+      mobilization: "Chuẩn Bị",
+      rovSplice: "ROV + Hàn",
+      totalEta: "Tổng ETA",
+      scenarioMatrixTitle: "Ma Trận Phục Hồi 3 Kịch Bản",
+      slaExposure: "Rủi Ro SLA",
+      formatGeoJson: "GeoJSON RFC 7946",
+      printSitRepBtn: "In Báo Cáo A4 PDF",
     },
   },
 };

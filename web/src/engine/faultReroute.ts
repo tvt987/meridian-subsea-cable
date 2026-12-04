@@ -158,7 +158,7 @@ export function computeOtdrLocalization(
     faultFraction: roundAwayFromZero(fraction, 4),
     faultLat: roundAwayFromZero(faultLat, 3),
     faultLon: roundAwayFromZero(faultLon, 3),
-    pulseRoundTripMs: roundAwayFromZero(pulseRoundTripMs, 3),
+    pulseRoundTripMs: roundAwayFromZero(pulseRoundTripMs, 4),
     fresnelReflectionDb: roundAwayFromZero(fresnelDb, 2),
     estimatedLossDb: roundAwayFromZero(lossDb, 2),
     affectedRepeaterIndex,

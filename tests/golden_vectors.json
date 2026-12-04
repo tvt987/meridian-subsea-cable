@@ -1,0 +1,189 @@
+{
+  "schema": "meridian-subsea-golden-vectors:v1",
+  "constants": {
+    "speedOfLightKmPerSec": 299792.458,
+    "fiberRefractiveIndex": 1.4682,
+    "aseToNliOptimalRatioDb": 3.0103,
+    "defaultTrunkCurrentAmp": 0.95,
+    "defaultConductorOhmPerKm": 0.92,
+    "defaultRepeaterVoltageDropV": 38.0
+  },
+  "gnModelConcavityVectors": [
+    {
+      "id": "REDSEA_CL_BAND",
+      "request": {
+        "cableId": "CABLE-REDSEA-BAB",
+        "cableLengthKm": 4680.0,
+        "repeaterSpacingKm": 70.0,
+        "attenuationDbPerKm": 0.16,
+        "noiseFigureDb": 4.5,
+        "launchPowerDbm": 0.0,
+        "fiberPairs": 16,
+        "bandMode": "C_PLUS_L_BAND"
+      },
+      "expected": {
+        "spanCount": 67,
+        "repeaterCount": 66,
+        "optimalLaunchPowerDbm": -0.05,
+        "peakGsnrDb": 22.018,
+        "peakAseOsnrDb": 23.779,
+        "peakNliSnrDb": 26.79,
+        "nominalCapacityTbps": 963.04,
+        "nominalModulation": "PCS-64QAM",
+        "pfeShoreKv": 3.3,
+        "aseNliRatioToleranceDb": 0.08
+      },
+      "concavityOffsetsDbm": [-3.0, -1.5, 1.5, 3.0]
+    },
+    {
+      "id": "PACIFIC_C_BAND",
+      "request": {
+        "cableId": "CABLE-TP-NORTH",
+        "cableLengthKm": 9050.0,
+        "repeaterSpacingKm": 75.0,
+        "attenuationDbPerKm": 0.158,
+        "noiseFigureDb": 4.5,
+        "launchPowerDbm": 0.0,
+        "fiberPairs": 16,
+        "bandMode": "C_BAND"
+      },
+      "expected": {
+        "spanCount": 121,
+        "repeaterCount": 120,
+        "optimalLaunchPowerDbm": 0.9,
+        "peakGsnrDb": 19.715,
+        "peakAseOsnrDb": 21.478,
+        "peakNliSnrDb": 24.483,
+        "nominalCapacityTbps": 409.01,
+        "nominalModulation": "PCS-64QAM",
+        "pfeShoreKv": 6.23,
+        "aseNliRatioToleranceDb": 0.08
+      },
+      "concavityOffsetsDbm": [-3.0, -1.5, 1.5, 3.0]
+    },
+    {
+      "id": "CAPE_ULTRA_LONG_HAUL",
+      "request": {
+        "cableId": "CABLE-CAPE-BYPASS",
+        "cableLengthKm": 18450.0,
+        "repeaterSpacingKm": 80.0,
+        "attenuationDbPerKm": 0.156,
+        "noiseFigureDb": 4.4,
+        "launchPowerDbm": 0.2,
+        "fiberPairs": 12,
+        "bandMode": "C_PLUS_L_BAND"
+      },
+      "expected": {
+        "spanCount": 231,
+        "repeaterCount": 230,
+        "optimalLaunchPowerDbm": 0.3,
+        "peakGsnrDb": 15.736,
+        "peakAseOsnrDb": 17.49,
+        "peakNliSnrDb": 20.514,
+        "nominalCapacityTbps": 452.0,
+        "nominalModulation": "PCS-16QAM",
+        "pfeShoreKv": 12.43,
+        "aseNliRatioToleranceDb": 0.08
+      },
+      "concavityOffsetsDbm": [-2.5, -1.0, 1.0, 2.5]
+    }
+  ],
+  "shannonModulationLadder": [
+    { "gsnrDb": 22.0, "expectedFormat": "PCS-64QAM", "rank": 4 },
+    { "gsnrDb": 17.2, "expectedFormat": "PCS-16QAM", "rank": 3 },
+    { "gsnrDb": 13.0, "expectedFormat": "8QAM", "rank": 2 },
+    { "gsnrDb": 9.2, "expectedFormat": "QPSK", "rank": 1 },
+    { "gsnrDb": 6.4, "expectedFormat": "BPSK-DEGRADED", "rank": 0 }
+  ],
+  "pfeSymmetryAndShuntVectors": [
+    {
+      "id": "REDSEA_SYMMETRIC",
+      "request": {
+        "cableId": "CABLE-REDSEA-BAB",
+        "cableLengthKm": 4680.0,
+        "repeaterSpacingKm": 70.0,
+        "trunkCurrentAmp": 0.95,
+        "conductorOhmPerKm": 0.92,
+        "repeaterVoltageDropV": 38.0,
+        "shuntFaultDistanceKm": null,
+        "shuntResistanceOhm": 0.0
+      },
+      "expected": {
+        "repeaterCount": 66,
+        "totalSystemVoltageKv": 6.598,
+        "shoreAVoltageKv": 3.299,
+        "shoreBVoltageKv": -3.299,
+        "virtualEarthDistanceKm": 2340.0,
+        "overvoltageTrip": false
+      }
+    },
+    {
+      "id": "REDSEA_SHUNT_1620KM",
+      "request": {
+        "cableId": "CABLE-REDSEA-BAB",
+        "cableLengthKm": 4680.0,
+        "repeaterSpacingKm": 70.0,
+        "trunkCurrentAmp": 0.95,
+        "conductorOhmPerKm": 0.92,
+        "repeaterVoltageDropV": 38.0,
+        "shuntFaultDistanceKm": 1620.0,
+        "shuntResistanceOhm": 0.0
+      },
+      "expected": {
+        "repeaterCount": 66,
+        "totalSystemVoltageKv": 6.598,
+        "shoreAVoltageKv": 2.29,
+        "shoreBVoltageKv": -4.308,
+        "virtualEarthDistanceKm": 1620.0,
+        "overvoltageTrip": false
+      }
+    },
+    {
+      "id": "CAPE_ASYMMETRIC_SHUNT_TRIP",
+      "request": {
+        "cableId": "CABLE-CAPE-BYPASS",
+        "cableLengthKm": 18450.0,
+        "repeaterSpacingKm": 80.0,
+        "trunkCurrentAmp": 0.95,
+        "conductorOhmPerKm": 0.92,
+        "repeaterVoltageDropV": 38.0,
+        "shuntFaultDistanceKm": 3200.0,
+        "shuntResistanceOhm": 0.0
+      },
+      "expected": {
+        "repeaterCount": 230,
+        "totalSystemVoltageKv": 24.865,
+        "shoreAVoltageKv": 4.317,
+        "shoreBVoltageKv": -20.548,
+        "virtualEarthDistanceKm": 3200.0,
+        "overvoltageTrip": true
+      }
+    }
+  ],
+  "otdrDistanceVectors": [
+    {
+      "id": "BAB_EL_MANDEB_ANCHOR",
+      "cableId": "CABLE-REDSEA-BAB",
+      "faultDistanceKm": 1620.0,
+      "faultType": "ANCHOR_DRAG",
+      "expectedPulseRoundTripMs": 15.868,
+      "maxInversionErrorKm": 0.01
+    },
+    {
+      "id": "JAPAN_TRENCH_SEISMIC",
+      "cableId": "CABLE-TP-NORTH",
+      "faultDistanceKm": 2350.0,
+      "faultType": "SEISMIC_TURBIDITY",
+      "expectedPulseRoundTripMs": 23.018,
+      "maxInversionErrorKm": 0.01
+    },
+    {
+      "id": "ATLANTIC_TRAWLER",
+      "cableId": "CABLE-TA-NORTH",
+      "faultDistanceKm": 2240.0,
+      "faultType": "TRAWLER_SNAG",
+      "expectedPulseRoundTripMs": 21.94,
+      "maxInversionErrorKm": 0.01
+    }
+  ]
+}

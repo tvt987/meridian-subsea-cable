@@ -18,9 +18,90 @@ export type FaultType =
 export type ExportFormat =
   | "NETCONF_XML"
   | "OPENCONFIG_JSON"
-  | "OTDR_REPORT_JSON";
+  | "OTDR_REPORT_JSON"
+  | "GEOJSON_RFC7946";
 
-export type CameraPreset = "GLOBAL" | "RED_SEA" | "PACIFIC";
+export type CameraPreset = "CUTAWAY" | "GLOBAL" | "ROV_MACRO" | "SHIP_DECK";
+
+export type RuntimeApiMode = "DETERMINISTIC_TWIN" | "LIVE_API";
+
+export interface PfeProfileRequest {
+  cableId?: string | null;
+  cableLengthKm: number;
+  repeaterSpacingKm: number;
+  trunkCurrentAmp?: number;
+  conductorOhmPerKm?: number;
+  repeaterVoltageDropV?: number;
+  shuntFaultDistanceKm?: number | null;
+  shuntResistanceOhm?: number;
+  shoreAMaxKv?: number;
+  shoreBMaxKv?: number;
+}
+
+export interface PfeProfilePoint {
+  readonly distanceKm: number;
+  readonly voltageKv: number;
+  readonly isShuntPoint: boolean;
+}
+
+export interface PfeProfileResponse {
+  readonly cableId: string;
+  readonly cableLengthKm: number;
+  readonly repeaterCount: number;
+  readonly trunkCurrentAmp: number;
+  readonly conductorOhmPerKm: number;
+  readonly repeaterVoltageDropV: number;
+  readonly totalCableResistanceOhm: number;
+  readonly totalSystemVoltageKv: number;
+  readonly shoreAVoltageKv: number;
+  readonly shoreBVoltageKv: number;
+  readonly virtualEarthDistanceKm: number;
+  readonly shuntActive: boolean;
+  readonly shuntFaultDistanceKm: number | null;
+  readonly shoreAMaxKv: number;
+  readonly shoreBMaxKv: number;
+  readonly shoreAUtilizationPct: number;
+  readonly shoreBUtilizationPct: number;
+  readonly overvoltageTrip: boolean;
+  readonly totalPowerKw: number;
+  readonly profile: readonly PfeProfilePoint[];
+}
+
+export interface LaunchPowerSweepPoint {
+  readonly launchPowerDbm: number;
+  readonly terminalGsnrDb: number;
+  readonly terminalAseOsnrDb: number;
+  readonly terminalNliSnrDb: number;
+  readonly totalCapacityTbps: number;
+  readonly modulationFormat: string;
+  readonly isOptimalPoint: boolean;
+}
+
+export interface ShipDispatchEta {
+  readonly vessel: string;
+  readonly homePort: string;
+  readonly transitDistanceNm: number;
+  readonly transitSpeedKnots: number;
+  readonly mobilizationHours: number;
+  readonly transitHours: number;
+  readonly rovGrapnelSpliceHours: number;
+  readonly totalEtaDays: number;
+}
+
+export interface OutageScenarioComparison {
+  readonly id: string;
+  readonly labelEn: string;
+  readonly labelVi: string;
+  readonly status: "NOMINAL" | "RESTORED_FULL_CAPACITY" | "RESTORED_CONGESTED" | "ISOLATED_NO_BYPASS";
+  readonly activePathLabel: string;
+  readonly rttMs: number;
+  readonly rttDeltaMs: number;
+  readonly survivingHeadroomTbps: number;
+  readonly worstGsnrDb: number;
+  readonly modulationFormat: string;
+  readonly estimatedMttrDays: number;
+  readonly slaExposureUsdMillion: number;
+}
 
 export type Locale = "en" | "vi";
 

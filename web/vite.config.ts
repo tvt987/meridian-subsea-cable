@@ -7,7 +7,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
-    chunkSizeWarningLimit: 600,
+    chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -20,6 +20,22 @@ export default defineConfig({
             id.includes("node_modules/scheduler/")
           ) {
             return "react";
+          }
+          if (id.includes("/src/graphics/") || id.includes("\\src\\graphics\\")) {
+            return "graphics-aaa";
+          }
+          if (
+            id.includes("SubseaWorkbenchDrawer") ||
+            id.includes("GnConcavityChart") ||
+            id.includes("OsnrSawtoothChart") ||
+            id.includes("OtdrTraceChart") ||
+            id.includes("PfeVoltageChart") ||
+            id.includes("RerouteComparisonChart") ||
+            id.includes("OutageSitRepPrintable") ||
+            id.includes("netconfExport") ||
+            id.includes("resilienceEngine")
+          ) {
+            return "workbench-deep";
           }
           return undefined;
         },

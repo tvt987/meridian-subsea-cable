@@ -192,7 +192,7 @@ public static class FaultRerouteEngine
             FaultFraction: OpticalLinkBudgetEngine.Round(fraction, 4),
             FaultLat: OpticalLinkBudgetEngine.Round(faultLat, 3),
             FaultLon: OpticalLinkBudgetEngine.Round(faultLon, 3),
-            PulseRoundTripMs: OpticalLinkBudgetEngine.Round(pulseRoundTripMs, 3),
+            PulseRoundTripMs: OpticalLinkBudgetEngine.Round(pulseRoundTripMs, 4),
             FresnelReflectionDb: OpticalLinkBudgetEngine.Round(fresnelDb, 2),
             EstimatedLossDb: OpticalLinkBudgetEngine.Round(lossDb, 2),
             AffectedRepeaterIndex: affectedRepeaterIndex,

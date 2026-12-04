@@ -75,6 +75,19 @@ app.MapPost("/api/v1/export-netconf", (ExportNetconfRequest request) =>
     }
 });
 
+app.MapPost("/api/v1/pfe-profile", (PfeProfileRequest request) =>
+{
+    try
+    {
+        var result = PfePowerEngine.Compute(request);
+        return Results.Ok(result);
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+});
+
 app.Run();
 
 public partial class Program;

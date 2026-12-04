@@ -2,6 +2,7 @@ import { LANDING_HUBS, SUBSEA_CABLES, getCableById } from "./catalog";
 import type {
   CablesCatalogResponse,
   CableSummary,
+  LaunchPowerSweepPoint,
   LinkBudgetRequest,
   LinkBudgetResponse,
   RepeaterSpanPoint,
@@ -275,4 +276,34 @@ export function buildCablesCatalog(): CablesCatalogResponse {
     totalGlobalCapacityTbps: roundAwayFromZero(totalCapacity, 2),
     totalSubseaLengthKm: roundAwayFromZero(totalLength, 1),
   };
+}
+
+/**
+ * Evaluates the strictly concave GN-Model GSNR(P_ch) launch-power curve from -6 dBm to +6 dBm
+ * plus the exact analytical P_opt = (P_ASE,1 / (2 * eta_span))^(1/3) peak where ASE = 2 x NLI.
+ */
+export function computeLaunchPowerSweep(
+  baseRequest: LinkBudgetRequest,
+): readonly LaunchPowerSweepPoint[] {
+  const baseBudget = computeLinkBudget(baseRequest);
+  const pOpt = Math.max(-8.0, Math.min(8.0, baseBudget.optimalLaunchPowerDbm));
+  const powerSet = new Set<number>();
+  for (let p = -6.0; p <= 6.001; p += 0.5) {
+    powerSet.add(roundAwayFromZero(p, 2));
+  }
+  powerSet.add(roundAwayFromZero(pOpt, 2));
+
+  const sortedPowers = Array.from(powerSet).sort((a, b) => a - b);
+  return sortedPowers.map((pDbm) => {
+    const res = computeLinkBudget({ ...baseRequest, launchPowerDbm: pDbm });
+    return {
+      launchPowerDbm: pDbm,
+      terminalGsnrDb: res.terminalGsnrDb,
+      terminalAseOsnrDb: res.terminalAseOsnrDb,
+      terminalNliSnrDb: res.terminalNliSnrDb,
+      totalCapacityTbps: res.totalCableCapacityTbps,
+      modulationFormat: res.modulationFormat,
+      isOptimalPoint: Math.abs(pDbm - pOpt) < 0.015,
+    };
+  });
 }

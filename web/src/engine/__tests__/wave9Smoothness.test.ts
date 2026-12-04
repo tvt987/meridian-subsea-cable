@@ -15,16 +15,21 @@ import { TRANSLATIONS } from "../../i18n/translations";
 const SRC_ROOT = path.resolve(__dirname, "../..");
 
 describe("Wave 9 VIP Pro Smoothness & 60/120Hz rAF Runtime Guards", () => {
-  it("enforces visibilitychange, IntersectionObserver, reduced-motion, clamped dt, exp lerp, and scene.traverse dispose in SubseaGlobe3D", () => {
-    const src = fs.readFileSync(path.join(SRC_ROOT, "components/SubseaGlobe3D.tsx"), "utf8");
-    expect(src).toContain('document.addEventListener("visibilitychange"');
-    expect(src).toContain("document.hidden");
-    expect(src).toContain("IntersectionObserver");
-    expect(src).toContain("prefers-reduced-motion: reduce");
-    expect(src).toContain("Math.min(Math.max(0, (now - lastFrameTime) / 1000), 0.05)");
-    expect(src).toContain("1 - Math.exp(");
-    expect(src).toContain("scene.traverse(");
-    expect(src).toContain("renderer.dispose()");
+  it("enforces Wave 11 StudioStageRuntime, ObsidianLabPMREM IBL, visibilitychange, IntersectionObserver, reduced-motion, clamped dt, exp lerp, and scene.traverse dispose", () => {
+    const stageSrc = fs.readFileSync(path.join(SRC_ROOT, "components/SubseaMissionStage3D.tsx"), "utf8");
+    const runtimeSrc = fs.readFileSync(path.join(SRC_ROOT, "graphics/studioStageRuntime.ts"), "utf8");
+    expect(stageSrc).toContain("StudioStageRuntime");
+    expect(stageSrc).toContain("ObsidianLabPMREM");
+    expect(stageSrc).toContain("prefers-reduced-motion: reduce");
+    expect(stageSrc).toContain("runtime.dispose()");
+    expect(runtimeSrc).toContain("visibilitychange");
+    expect(runtimeSrc).toContain("document.hidden");
+    expect(runtimeSrc).toContain("IntersectionObserver");
+    expect(runtimeSrc).toContain("clampDeltaTime");
+    expect(runtimeSrc).toContain("1 - Math.exp(");
+    expect(runtimeSrc).toContain("this.scene.traverse(");
+    expect(runtimeSrc).toContain("this.renderer.dispose()");
+    expect(runtimeSrc).toContain("this.renderer.setSize(width, height, false)");
   });
 
   it("clamps large tab-resume frame deltas to 0.05s and rejects negative deltas", () => {

@@ -35,7 +35,8 @@ public enum ExportFormat
 {
     NETCONF_XML,
     OPENCONFIG_JSON,
-    OTDR_REPORT_JSON
+    OTDR_REPORT_JSON,
+    GEOJSON_RFC7946
 }
 
 public sealed record GeoWaypoint(double Lat, double Lon);
@@ -222,3 +223,42 @@ public sealed record ExportNetconfResponse(
     int RepeaterCount,
     string ActiveCorridor,
     string GeneratedTimestampUtc);
+
+public sealed record PfeProfileRequest(
+    string? CableId = null,
+    double CableLengthKm = 4680.0,
+    double RepeaterSpacingKm = 70.0,
+    double TrunkCurrentAmp = 0.95,
+    double ConductorOhmPerKm = 0.92,
+    double RepeaterVoltageDropV = 38.0,
+    double? ShuntFaultDistanceKm = null,
+    double ShuntResistanceOhm = 0.0,
+    double? ShoreAMaxKv = null,
+    double? ShoreBMaxKv = null);
+
+public sealed record PfeProfilePoint(
+    double DistanceKm,
+    double VoltageKv,
+    bool IsShuntPoint);
+
+public sealed record PfeProfileResponse(
+    string CableId,
+    double CableLengthKm,
+    int RepeaterCount,
+    double TrunkCurrentAmp,
+    double ConductorOhmPerKm,
+    double RepeaterVoltageDropV,
+    double TotalCableResistanceOhm,
+    double TotalSystemVoltageKv,
+    double ShoreAVoltageKv,
+    double ShoreBVoltageKv,
+    double VirtualEarthDistanceKm,
+    bool ShuntActive,
+    double? ShuntFaultDistanceKm,
+    double ShoreAMaxKv,
+    double ShoreBMaxKv,
+    double ShoreAUtilizationPct,
+    double ShoreBUtilizationPct,
+    bool OvervoltageTrip,
+    double TotalPowerKw,
+    IReadOnlyList<PfeProfilePoint> Profile);
