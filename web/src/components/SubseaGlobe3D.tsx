@@ -30,12 +30,12 @@ function latLonToVec3(lat: number, lon: number, radius: number): THREE.Vector3 {
 function cameraPosForPreset(preset: CameraPreset): THREE.Vector3 {
   switch (preset) {
     case "RED_SEA":
-      return latLonToVec3(20, 44, 2.28);
+      return latLonToVec3(20, 44, 2.38);
     case "PACIFIC":
-      return latLonToVec3(22, 174, 2.65);
+      return latLonToVec3(22, 174, 2.75);
     case "GLOBAL":
     default:
-      return latLonToVec3(23, 20, 3.02);
+      return latLonToVec3(20, 22, 3.28);
   }
 }
 
@@ -221,7 +221,7 @@ function createHubLabelSprite(text: string): THREE.Sprite {
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(0.22, 0.078, 1);
   return sprite;

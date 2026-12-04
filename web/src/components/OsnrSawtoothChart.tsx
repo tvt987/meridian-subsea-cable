@@ -139,22 +139,41 @@ export default function OsnrSawtoothChart({ budget, t }: OsnrSawtoothChartProps)
         <polyline points={gsnrPoints} fill="none" stroke="#10B981" strokeWidth="2.4" />
 
         {/* Terminal GSNR marker */}
-        {lastPt && (
-          <g>
-            <circle cx={xKm(lastPt.distanceEndKm)} cy={yOsnr(lastPt.cumulativeGsnrDb)} r="4.5" fill="#10B981" stroke="#06131A" strokeWidth="1.5" />
-            <text
-              x={xKm(lastPt.distanceEndKm) - 8}
-              y={yOsnr(lastPt.cumulativeGsnrDb) - 10}
-              textAnchor="end"
-              fill="#34D399"
-              fontSize="11"
-              fontWeight="700"
-              fontFamily="IBM Plex Mono, monospace"
-            >
-              {budget.terminalGsnrDb.toFixed(2)} dB ({budget.modulationFormat})
-            </text>
-          </g>
-        )}
+        {lastPt && (() => {
+          const lx = xKm(lastPt.distanceEndKm);
+          const ly = yOsnr(lastPt.cumulativeGsnrDb);
+          const pillW = 166;
+          const pillH = 22;
+          const pillX = lx - pillW - 10;
+          const pillY = Math.max(padT + 4, ly - 28);
+          return (
+            <g>
+              <circle cx={lx} cy={ly} r="4.8" fill="#10B981" stroke="#06131A" strokeWidth="1.6" />
+              <rect
+                x={pillX}
+                y={pillY}
+                width={pillW}
+                height={pillH}
+                rx="6"
+                fill="#06131A"
+                fillOpacity="0.92"
+                stroke="#10B981"
+                strokeWidth="1.2"
+              />
+              <text
+                x={pillX + pillW / 2}
+                y={pillY + 14.5}
+                textAnchor="middle"
+                fill="#34D399"
+                fontSize="10.5"
+                fontWeight="700"
+                fontFamily="IBM Plex Mono, monospace"
+              >
+                {budget.terminalGsnrDb.toFixed(2)} dB ({budget.modulationFormat})
+              </text>
+            </g>
+          );
+        })()}
       </svg>
 
       <div className="chart-legend-row">

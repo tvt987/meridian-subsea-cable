@@ -971,8 +971,19 @@ input {
 
   .globe-stage-card,
   .globe-canvas-mount {
-    min-height: 360px;
-    height: 360px;
+    min-height: 410px;
+    height: 410px;
+  }
+
+  .globe-overlay-top .status-beacon {
+    font-size: 0.65rem;
+    padding: 4px 8px;
+  }
+
+  .globe-legend {
+    gap: 8px;
+    padding: 5px 9px;
+    font-size: 0.68rem;
   }
 
   .kpi-grid,
