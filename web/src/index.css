@@ -29,7 +29,7 @@ body,
   padding: 0;
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   background: var(--bg-abyss);
   color: var(--ink-primary);
   font-family: "Outfit", system-ui, -apple-system, sans-serif;

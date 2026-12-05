@@ -338,6 +338,7 @@ export default function SubseaMissionStage3D({
     };
 
     const onWheel = (ev: WheelEvent) => {
+      if (!(ev.ctrlKey || ev.metaKey || ev.altKey)) return;
       ev.preventDefault();
       const minR = latestStateRef.current.cameraPreset === "GLOBAL" ? 10.5 : 8.5;
       const maxR = latestStateRef.current.cameraPreset === "GLOBAL" ? 32.0 : 44.0;
