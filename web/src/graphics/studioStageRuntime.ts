@@ -438,6 +438,10 @@ export class StudioStageRuntime {
   private isDisposed = false;
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
+  private activeFence: WebGLSync | null = null;
+  private fenceIssuedAtMs = 0;
+  private scrollingUntilMs = 0;
+  private paceTimerId: number | null = null;
 
   public constructor(options: StudioStageRuntimeOptions) {
     this.container = options.container;
@@ -579,6 +583,10 @@ export class StudioStageRuntime {
     return metrics;
   }
 
+  private readonly handleScrollBurst = (): void => {
+    this.scrollingUntilMs = performance.now() + 120;
+  };
+
   private readonly handleVisibilityChange = (): void => {
     if (typeof document === 'undefined') return;
     this.isDocumentHidden = document.hidden;
@@ -592,6 +600,10 @@ export class StudioStageRuntime {
     if (typeof document !== 'undefined') {
       this.isDocumentHidden = document.hidden;
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('wheel', this.handleScrollBurst, { passive: true });
+      window.addEventListener('scroll', this.handleScrollBurst, { passive: true });
     }
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -619,7 +631,17 @@ export class StudioStageRuntime {
   }
 
   private scheduleNextFrame(): void {
-    if (this.isDisposed || this.rafId !== null) return;
+    if (this.isDisposed || this.rafId !== null || this.paceTimerId !== null) return;
+    if (this.activeTier === 'balanced-swiftshader' && this.frameCounter >= 2 && typeof window !== 'undefined') {
+      const waitMs = Math.max(95, this.swiftshaderMinFrameIntervalMs);
+      this.paceTimerId = window.setTimeout(() => {
+        this.paceTimerId = null;
+        if (!this.isDisposed && !this.isDocumentHidden && this.isInViewport && this.rafId === null) {
+          this.rafId = requestAnimationFrame(this.tick);
+        }
+      }, waitMs);
+      return;
+    }
     this.rafId = requestAnimationFrame(this.tick);
   }
 
@@ -629,6 +651,28 @@ export class StudioStageRuntime {
 
     if (this.isDocumentHidden || !this.isInViewport) {
       return;
+    }
+
+    // Wave 14 Anti-Lag: yield 100% GPU compositor bandwidth during active mouse-wheel scroll bursts
+    if (this.frameCounter >= 2 && nowMs < this.scrollingUntilMs) {
+      this.lastTimestampMs = nowMs;
+      this.scheduleNextFrame();
+      return;
+    }
+
+    // Wave 14 Anti-Lag: non-blocking WebGL2 fenceSync prevents GPU queue pile-up without main-thread stall
+    if (this.activeFence !== null) {
+      const glCtx = this.renderer.getContext();
+      if (typeof WebGL2RenderingContext !== 'undefined' && glCtx instanceof WebGL2RenderingContext) {
+        const waitStatus = glCtx.clientWaitSync(this.activeFence, 0, 0);
+        const expired = nowMs - this.fenceIssuedAtMs > 160;
+        if (waitStatus === glCtx.TIMEOUT_EXPIRED && !expired) {
+          this.scheduleNextFrame();
+          return;
+        }
+        glCtx.deleteSync(this.activeFence);
+      }
+      this.activeFence = null;
     }
 
     // Pace balanced-swiftshader submissions (>= 110ms, ~9 FPS) so Chromium's GPU
@@ -655,9 +699,9 @@ export class StudioStageRuntime {
       this.fpsEma = this.fpsEma * 0.85 + instantFps * 0.15;
 
       // Adaptive runtime safety valve: if high-gpu struggles (>45ms EMA for 24 frames), drop bloom & pace cleanly
-      if (this.activeTier === 'high-gpu' && this.frameMsEma > 45) {
+      if (this.activeTier === 'high-gpu' && this.frameMsEma > 28) {
         this.slowFrameStreak += 1;
-        if (this.slowFrameStreak >= 24) {
+        if (this.slowFrameStreak >= 10) {
           this.activeTier = 'balanced-swiftshader';
           this.renderer.shadowMap.autoUpdate = false;
           this.renderer.shadowMap.needsUpdate = true;
@@ -678,6 +722,11 @@ export class StudioStageRuntime {
       this.postProcessor.render(dt);
     } else {
       this.renderer.render(this.scene, this.camera);
+    }
+    const _glF = this.renderer.getContext();
+    if (typeof WebGL2RenderingContext !== 'undefined' && _glF instanceof WebGL2RenderingContext) {
+      this.activeFence = _glF.fenceSync(_glF.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      this.fenceIssuedAtMs = nowMs;
     }
 
     this.frameCounter += 1;
@@ -700,6 +749,21 @@ export class StudioStageRuntime {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
+    }
+    if (this.paceTimerId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.paceTimerId);
+      this.paceTimerId = null;
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('wheel', this.handleScrollBurst);
+      window.removeEventListener('scroll', this.handleScrollBurst);
+    }
+    if (this.activeFence !== null) {
+      const glCtx = this.renderer.getContext();
+      if (typeof WebGL2RenderingContext !== 'undefined' && glCtx instanceof WebGL2RenderingContext) {
+        glCtx.deleteSync(this.activeFence);
+      }
+      this.activeFence = null;
     }
 
     if (typeof document !== 'undefined') {
