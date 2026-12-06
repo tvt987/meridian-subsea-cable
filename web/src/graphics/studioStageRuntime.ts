@@ -438,6 +438,10 @@ export class StudioStageRuntime {
   private isDisposed = false;
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
+  // Wave 15 v2: Real-GPU Adaptive Smoothness
+  private hwDprScale = 1.0;
+  private isModalPaused = false;
+  private resizeRafId: number | null = null;
   private activeFence: WebGLSync | null = null;
   private fenceIssuedAtMs = 0;
   private scrollingUntilMs = 0;
@@ -475,6 +479,8 @@ export class StudioStageRuntime {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type =
       this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     // On balanced-swiftshader, avoid 60x/sec CPU shadow re-rasterization: render shadows on demand via invalidateShadows()
@@ -489,10 +495,7 @@ export class StudioStageRuntime {
       this.container.appendChild(canvas);
     }
 
-    if (
-      this.activeTier === 'high-gpu' &&
-      options.enablePostBloomOnHighGpu === true
-    ) {
+    if (this.activeTier === 'high-gpu' && !this.isIntegratedHardwareGpu() && options.enablePostBloomOnHighGpu === true) {
       this.postProcessor = createHalfResBloomPipeline(
         this.renderer,
         this.scene,
@@ -533,7 +536,11 @@ export class StudioStageRuntime {
         ? Math.min(nativeDpr, this.tierProfile.maxDpr)
         : Math.min(nativeDpr, this.swiftshaderMaxDpr);
 
-    this.renderer.setPixelRatio(dpr);
+    const effectiveDpr =
+      this.activeTier === 'high-gpu'
+        ? Math.max(0.85, Math.min(dpr, this.isIntegratedHardwareGpu() ? 1.25 : 1.5) * this.hwDprScale)
+        : dpr;
+    this.renderer.setPixelRatio(effectiveDpr);
     this.renderer.setSize(width, height, false);
     this.invalidateShadows();
 
@@ -584,8 +591,39 @@ export class StudioStageRuntime {
   }
 
   private readonly handleScrollBurst = (): void => {
-    this.scrollingUntilMs = performance.now() + 120;
+    this.scrollingUntilMs = performance.now() + 220;
   };
+
+  private isIntegratedHardwareGpu(): boolean {
+    return /intel|uhd|iris|radeon\s+graphics|radeon\(tm\)\s+vega|vega\s+\d|mali|adreno|powervr/i.test(
+      this.tierProfile.rendererString || '',
+    );
+  }
+
+  private readonly handleModalPause = (ev: Event): void => {
+    const paused = Boolean((ev as CustomEvent<{ paused?: boolean }>).detail?.paused);
+    if (paused === this.isModalPaused) return;
+    this.isModalPaused = paused;
+    if (!paused && !this.isDisposed) {
+      this.handleVisibilityChange();
+    }
+  };
+
+  private stepDownHardwareQuality(): void {
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
+    const selfAny = this as unknown as { postProcessor?: { dispose(): void } | null };
+    if (selfAny.postProcessor) {
+      selfAny.postProcessor.dispose();
+      selfAny.postProcessor = null;
+      return;
+    }
+    const nextScale = this.hwDprScale > 0.86 ? 0.85 : this.hwDprScale > 0.73 ? 0.72 : this.hwDprScale;
+    if (nextScale < this.hwDprScale) {
+      this.hwDprScale = nextScale;
+      this.resize();
+    }
+  }
 
   private readonly handleVisibilityChange = (): void => {
     if (typeof document === 'undefined') return;
@@ -600,6 +638,9 @@ export class StudioStageRuntime {
     if (typeof document !== 'undefined') {
       this.isDocumentHidden = document.hidden;
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
+      if (typeof window !== 'undefined') {
+        window.addEventListener('tvt:pause-bg-webgl', this.handleModalPause);
+      }
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('wheel', this.handleScrollBurst, { passive: true });
@@ -608,7 +649,11 @@ export class StudioStageRuntime {
 
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => {
-        this.resize();
+        if (this.resizeRafId !== null || this.isDisposed) return;
+        this.resizeRafId = requestAnimationFrame(() => {
+          this.resizeRafId = null;
+          this.resize();
+        });
       });
       this.resizeObserver.observe(this.container);
     }
@@ -647,6 +692,7 @@ export class StudioStageRuntime {
 
   private readonly tick = (nowMs: number): void => {
     this.rafId = null;
+    if (this.isDisposed || this.isModalPaused) return;
     if (this.isDisposed) return;
 
     if (this.isDocumentHidden || !this.isInViewport) {
@@ -699,17 +745,11 @@ export class StudioStageRuntime {
       this.fpsEma = this.fpsEma * 0.85 + instantFps * 0.15;
 
       // Adaptive runtime safety valve: if high-gpu struggles (>45ms EMA for 24 frames), drop bloom & pace cleanly
-      if (this.activeTier === 'high-gpu' && this.frameMsEma > 28) {
+      if (this.activeTier === 'high-gpu' && this.frameMsEma > 24) {
         this.slowFrameStreak += 1;
-        if (this.slowFrameStreak >= 10) {
-          this.activeTier = 'balanced-swiftshader';
-          this.renderer.shadowMap.autoUpdate = false;
-          this.renderer.shadowMap.needsUpdate = true;
-          if (this.postProcessor) {
-            this.postProcessor.dispose();
-            this.postProcessor = null;
-          }
-          this.resize();
+        if (this.slowFrameStreak >= 6) {
+          this.slowFrameStreak = 0;
+          this.stepDownHardwareQuality();
         }
       } else {
         this.slowFrameStreak = 0;
@@ -734,7 +774,7 @@ export class StudioStageRuntime {
       this.frameCounter === 1 ||
       this.frameCounter === 3 ||
       this.frameCounter === 5 ||
-      this.frameCounter % 15 === 0
+      this.frameCounter % 90 === 0
     ) {
       this.publishTelemetrySnapshot();
     }
@@ -768,6 +808,13 @@ export class StudioStageRuntime {
 
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('tvt:pause-bg-webgl', this.handleModalPause);
+      }
+      if (this.resizeRafId !== null) {
+        cancelAnimationFrame(this.resizeRafId);
+        this.resizeRafId = null;
+      }
     }
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
