@@ -458,6 +458,7 @@ export default function App() {
               autoOrbit={autoOrbit}
               cameraResetToken={cameraResetToken}
               interactionMode={interactionMode}
+              locale={locale}
               onPickCable={handlePick3dCable}
               onPickAssetInfo={handlePickAssetInfo}
               t={t}

@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { LANDING_HUBS, SUBSEA_CABLES } from '../engine/catalog';
 import type { CameraPreset, FaultRerouteResponse, LinkBudgetResponse, SubseaCable } from '../engine/types';
 import {
+  createEmptyChoreographyPose,
+  type SubseaActivityPhaseId,
+  type SubseaChoreographyPose,
+} from '../engine/subseaActivityDirector';
+import { buildLivingSubseaActors } from './livingSubseaActors';
+import {
   createVolumetricFieldMaterial,
   updateVolumetricFieldUniforms,
 } from './glslShaderLibrary';
@@ -42,6 +48,7 @@ export interface SubseaStageSyncState {
   readonly pfeOverlayEnabled: boolean;
   readonly dwdmPulsesEnabled: boolean;
   readonly autoOrbit: boolean;
+  readonly activityPhase?: SubseaActivityPhaseId;
 }
 
 export interface PickableHitMetadata {
@@ -60,7 +67,13 @@ export interface BuiltSubseaScene {
   readonly sunLight: THREE.DirectionalLight;
   readonly hemiLight: THREE.HemisphereLight;
   readonly applyState: (state: SubseaStageSyncState) => void;
-  readonly updateFrame: (dt: number, elapsedSec: number, state: SubseaStageSyncState, scratch: StageScratchPool) => void;
+  readonly updateFrame: (
+    dt: number,
+    elapsedSec: number,
+    state: SubseaStageSyncState,
+    scratch: StageScratchPool,
+    pose?: SubseaChoreographyPose,
+  ) => void;
   readonly getOrbitTarget: (preset: CameraPreset, out: THREE.Vector3) => void;
   readonly getCameraTargetPos: (preset: CameraPreset, out: THREE.Vector3) => void;
 }
@@ -408,111 +421,6 @@ function buildCableRepairShip(
   return { group: ship, aFrameAnchorLocal: new THREE.Vector3(0, 1.94, -2.76) };
 }
 
-function buildDeepSeaRov(
-  yellowFoamMat: THREE.MeshStandardMaterial,
-  frameMat: THREE.MeshStandardMaterial,
-  titaniumMat: THREE.MeshStandardMaterial,
-  ledMat: THREE.MeshBasicMaterial,
-  floodMat: THREE.ShaderMaterial,
-  registry: DisposableRegistry,
-): THREE.Group {
-  const rov = new THREE.Group();
-  rov.name = 'victor-6000-rov';
-
-  // Sleek low-profile wide syntactic-foam buoyancy pack (Victor-6000 work-class ROV)
-  const foamShape = new THREE.Shape();
-  foamShape.moveTo(-0.78, -0.68);
-  foamShape.lineTo(0.78, -0.68);
-  foamShape.lineTo(0.86, 0.36);
-  foamShape.lineTo(0.58, 0.84);
-  foamShape.lineTo(-0.58, 0.84);
-  foamShape.lineTo(-0.86, 0.36);
-  foamShape.closePath();
-
-  const foamGeo = registry.track(
-    new THREE.ExtrudeGeometry(foamShape, {
-      depth: 0.28,
-      bevelEnabled: true,
-      bevelThickness: 0.06,
-      bevelSize: 0.05,
-      bevelSegments: 2,
-    }),
-  );
-  // Rotate so the wide planform lies HORIZONTALLY in XZ with 0.28 vertical thickness!
-  foamGeo.rotateX(Math.PI / 2);
-  const foam = new THREE.Mesh(foamGeo, yellowFoamMat);
-  foam.position.y = 0.44;
-  foam.castShadow = true;
-  rov.add(foam);
-
-  // Top tether-management winch bail & acoustic transponder mast
-  const bailGeo = registry.track(new THREE.TorusGeometry(0.18, 0.032, 6, 12, Math.PI));
-  const bail = new THREE.Mesh(bailGeo, titaniumMat);
-  bail.position.set(0, 0.50, -0.1);
-  rov.add(bail);
-
-  // Dark anodized open-frame titanium instrument skid beneath buoyancy crown
-  const skidGeo = registry.track(new THREE.BoxGeometry(1.42, 0.34, 1.38));
-  const skid = new THREE.Mesh(skidGeo, frameMat);
-  skid.position.y = -0.02;
-  rov.add(skid);
-
-  // Lower tubular landing runners
-  const runnerGeo = registry.track(new THREE.CylinderGeometry(0.045, 0.045, 1.56, 8));
-  runnerGeo.rotateX(Math.PI / 2);
-  const runnerL = new THREE.Mesh(runnerGeo, titaniumMat);
-  runnerL.position.set(-0.62, -0.26, 0.04);
-  const runnerR = new THREE.Mesh(runnerGeo, titaniumMat);
-  runnerR.position.set(0.62, -0.26, 0.04);
-  rov.add(runnerL, runnerR);
-
-  // 4 Vectored ducted thrusters
-  const ductGeo = registry.track(new THREE.TorusGeometry(0.17, 0.046, 8, 14));
-  const thrusterPos: ReadonlyArray<readonly [number, number, number, number]> = [
-    [-0.84, 0.08, 0.44, 0.48],
-    [0.84, 0.08, 0.44, -0.48],
-    [-0.84, 0.08, -0.44, -0.48],
-    [0.84, 0.08, -0.44, 0.48],
-  ];
-  for (const [x, y, z, ry] of thrusterPos) {
-    const duct = new THREE.Mesh(ductGeo, titaniumMat);
-    duct.position.set(x, y, z);
-    duct.rotation.y = ry;
-    rov.add(duct);
-  }
-
-  // Twin articulated hydraulic 7-function manipulator arms reaching down toward severed cable
-  const armGeo = registry.track(new THREE.CylinderGeometry(0.038, 0.046, 0.78, 8));
-  const armL = new THREE.Mesh(armGeo, titaniumMat);
-  armL.position.set(-0.38, -0.36, 0.76);
-  armL.rotation.x = 0.78;
-  armL.rotation.z = 0.24;
-  const armR = new THREE.Mesh(armGeo, titaniumMat);
-  armR.position.set(0.38, -0.36, 0.76);
-  armR.rotation.x = 0.78;
-  armR.rotation.z = -0.24;
-  rov.add(armL, armR);
-
-  // Front LED camera bar + twin translucent amber-cyan inspection light cones
-  const lampGeo = registry.track(new THREE.SphereGeometry(0.08, 10, 8));
-  const lampL = new THREE.Mesh(lampGeo, ledMat);
-  lampL.position.set(-0.42, 0.08, 0.82);
-  const lampR = new THREE.Mesh(lampGeo, ledMat);
-  lampR.position.set(0.42, 0.08, 0.82);
-  rov.add(lampL, lampR);
-
-  const coneGeo = registry.track(new THREE.ConeGeometry(0.95, 2.2, 14, 1, true));
-  const coneL = new THREE.Mesh(coneGeo, floodMat);
-  coneL.position.set(-0.42, -0.92, 1.12);
-  coneL.rotation.x = -0.34;
-  const coneR = new THREE.Mesh(coneGeo, floodMat);
-  coneR.position.set(0.42, -0.92, 1.12);
-  coneR.rotation.x = -0.34;
-  rov.add(coneL, coneR);
-
-  return rov;
-}
-
 function buildDraggedShipAnchor(ironMat: THREE.MeshStandardMaterial, registry: DisposableRegistry): THREE.Group {
   const anchor = new THREE.Group();
   const shankGeo = registry.track(new THREE.CylinderGeometry(0.06, 0.09, 1.18, 8));
@@ -704,7 +612,6 @@ export function buildMeridianSubseaScene(
   );
 
   const beaconGoldMat = registry.track(new THREE.MeshBasicMaterial({ color: '#fbbf24' }));
-  const rovLedMat = registry.track(new THREE.MeshBasicMaterial({ color: '#fef3c7' }));
 
   const pickTargets: THREE.Object3D[] = [];
   const calloutAnchors: CalloutAnchor[] = [];
@@ -1079,32 +986,47 @@ export function buildMeridianSubseaScene(
   pickTargets.push(shipGroup);
   cutawayGroup.add(shipGroup);
 
-  const rovFloodMat = registry.track(
-    createVolumetricFieldMaterial({
-      mode: 'streamline-ribbon',
-      primaryColorHex: '#fde047',
-      accentColorHex: '#38bdf8',
-      opacity: 0.38,
-      additive: true,
-    }),
-  );
-  const rovGroup = buildDeepSeaRov(
-    rovYellowMat,
-    obsidianFrameMat,
-    titaniumMat,
-    rovLedMat,
-    rovFloodMat,
+  // 1.10 Wave 18 Living World Actors: ROV Pilot Control Pod, Triton ROV-07, Splice Arc, Emerald Pulses & Abyssal Fish
+  const livingActors = buildLivingSubseaActors(
+    {
+      titaniumMat,
+      copperMat: copperArmorMat,
+      obsidianMat: obsidianFrameMat,
+      marineOrangeMat,
+      superWhiteMat,
+      rovYellowMat,
+    },
     registry,
   );
-  rovGroup.userData.pickMeta = {
+  livingActors.rovGroup.userData.pickMeta = {
     pickType: 'rov',
-    pickId: 'ROV-VICTOR-6000',
-    label: 'ROV Victor-6000',
-    subtitle: 'Deep-Sea Optical Trenching & Splice ROV',
+    pickId: 'ROV-TRITON-07',
+    label: 'Triton ROV-07',
+    subtitle: 'Work-Class Deep-Sea Optical Splice ROV',
     worldPos: [0, -1.8, 0],
   } satisfies PickableHitMetadata;
-  pickTargets.push(rovGroup);
-  cutawayGroup.add(rovGroup);
+  livingActors.controlPodGroup.userData.pickMeta = {
+    pickType: 'ship',
+    pickId: 'ROV-PILOT-POD',
+    label: 'ROV Pilot Bridge Pod',
+    subtitle: 'Surface Operations Officer · Twin Joystick Console',
+    worldPos: [9.45, WATER_SURFACE_Y + 2.2, 2.35],
+  } satisfies PickableHitMetadata;
+  pickTargets.push(livingActors.rovGroup, livingActors.controlPodGroup);
+  calloutAnchors.push({
+    id: 'ROV-PILOT-POD',
+    worldPos: [9.45, WATER_SURFACE_Y + 3.6, 2.35],
+    title: 'ROV Pilot Bridge Pod',
+    subtitle: 'Twin Illuminated ROV Joystick Console',
+  });
+  cutawayGroup.add(livingActors.rootGroup);
+
+  const secondaryCurves: THREE.CatmullRomCurve3[] = [];
+  for (const [cid, entry] of trunkArmorMeshes.entries()) {
+    if (cid !== 'CABLE-REDSEA-BAB') {
+      secondaryCurves.push(entry.curve);
+    }
+  }
 
   // Sparking severed optical cable shockwave dome (crisp translucent crimson, zero white blowout!) + dragged anchor
   const faultGroup = new THREE.Group();
@@ -1148,7 +1070,7 @@ export function buildMeridianSubseaScene(
   faultGroup.add(draggedAnchor);
   cutawayGroup.add(faultGroup);
 
-  // Umbilical catenary tether connecting Ship Aft A-Frame -> Deep-Sea ROV (rebuilt only when dirty!)
+  // Umbilical catenary tether connecting Ship Aft A-Frame -> Triton ROV-07 (rebuilt only when quantized pos changes!)
   const umbilicalMat = registry.track(
     new THREE.MeshStandardMaterial({
       color: '#eab308',
@@ -1160,10 +1082,24 @@ export function buildMeridianSubseaScene(
   );
   let umbilicalMesh: THREE.Mesh | null = null;
   let lastUmbilicalSig = '';
+  const umbilicalPts = [
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+  ];
+  registry.track({
+    dispose: () => {
+      if (umbilicalMesh) {
+        umbilicalMesh.geometry.dispose();
+        umbilicalMesh = null;
+      }
+    },
+  });
 
   const rebuildUmbilicalIfDirty = (shipPos: THREE.Vector3, shipYaw: number, rovPos: THREE.Vector3): void => {
-    const sig = `${shipPos.x.toFixed(2)},${shipPos.z.toFixed(2)},${rovPos.x.toFixed(2)},${rovPos.y.toFixed(2)},${rovPos.z.toFixed(2)}`;
-    if (sig === lastUmbilicalSig) return;
+    const sig = `${shipPos.x.toFixed(1)},${shipPos.z.toFixed(1)},${rovPos.x.toFixed(1)},${rovPos.y.toFixed(1)},${rovPos.z.toFixed(1)}`;
+    if (sig === lastUmbilicalSig && umbilicalMesh) return;
     lastUmbilicalSig = sig;
 
     const sinY = Math.sin(shipYaw);
@@ -1172,12 +1108,16 @@ export function buildMeridianSubseaScene(
     const ay = shipPos.y + aFrameAnchorLocal.y;
     const az = shipPos.z - aFrameAnchorLocal.x * sinY + aFrameAnchorLocal.z * cosY;
 
-    const p0 = new THREE.Vector3(ax, ay, az);
-    const p1 = new THREE.Vector3(ax * 0.65 + rovPos.x * 0.35, ay * 0.42 + rovPos.y * 0.58, az * 0.65 + rovPos.z * 0.35 - 0.65);
-    const p2 = new THREE.Vector3(rovPos.x, rovPos.y + 1.15, rovPos.z - 0.4);
-    const p3 = new THREE.Vector3(rovPos.x, rovPos.y + 0.42, rovPos.z);
+    umbilicalPts[0].set(ax, ay, az);
+    umbilicalPts[1].set(
+      ax * 0.65 + rovPos.x * 0.35,
+      ay * 0.42 + rovPos.y * 0.58,
+      az * 0.65 + rovPos.z * 0.35 - 0.65,
+    );
+    umbilicalPts[2].set(rovPos.x, rovPos.y + 1.25, rovPos.z - 0.42);
+    umbilicalPts[3].set(rovPos.x, rovPos.y + 0.62, rovPos.z - 0.14);
 
-    const nextGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([p0, p1, p2, p3]), 28, 0.045, 6, false);
+    const nextGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(umbilicalPts), 24, 0.048, 6, false);
     if (umbilicalMesh) {
       umbilicalMesh.geometry.dispose();
       umbilicalMesh.geometry = nextGeo;
@@ -1308,6 +1248,8 @@ export function buildMeridianSubseaScene(
   const shipPos = new THREE.Vector3();
   const rovPos = new THREE.Vector3();
   const faultPos = new THREE.Vector3();
+  const faultTangent = new THREE.Vector3(1, 0, 0);
+  const fallbackPose = createEmptyChoreographyPose();
   let shipHeading = 0.65;
 
   const applyState = (state: SubseaStageSyncState): void => {
@@ -1338,7 +1280,8 @@ export function buildMeridianSubseaScene(
     (bathyMat.uniforms.uFogColor.value as THREE.Color).set(pal.fogHex);
     bathyMat.uniforms.uFogDensity.value = pal.fogDensity;
     bathyMat.uniforms.uSonarEnabled.value = state.sonarEnabled ? 1.0 : 0.0;
-    bathyMat.uniforms.uFaultActive.value = state.faultActive ? 1.0 : 0.0;
+    const phaseCleared = state.activityPhase === 'OTDR_PING' || state.activityPhase === 'LINK_LIVE';
+    bathyMat.uniforms.uFaultActive.value = state.faultActive && !phaseCleared ? 1.0 : 0.0;
     bathyMat.uniforms.uLightingMode.value = pal.lightingModeIndex;
     bathyMat.uniforms.uPfeOverlay.value = state.pfeOverlayEnabled ? 1.0 : 0.0;
 
@@ -1353,14 +1296,15 @@ export function buildMeridianSubseaScene(
     (waterColumnMat.uniforms.uAbyssTint.value as THREE.Color).set(pal.waterDeepHex);
     (waterColumnMat.uniforms.uSunColor.value as THREE.Color).set(pal.sunColorHex);
 
-    // Compute exact fault position along hero Bab el-Mandeb cable from OTDR fraction
+    // Compute exact fault position & cable tangent along hero Bab el-Mandeb cable from OTDR fraction
     const faultFrac = Math.max(0.14, Math.min(0.86, state.faultReroute.otdr.faultFraction));
     heroCurve.getPointAt(faultFrac, faultPos);
+    heroCurve.getTangentAt(faultFrac, faultTangent).normalize();
     faultGroup.position.copy(faultPos);
-    faultGroup.visible = state.faultActive;
+    faultGroup.visible = state.faultActive && !phaseCleared;
     (bathyMat.uniforms.uFaultPos.value as THREE.Vector3).copy(faultPos);
 
-    // Repair Ship approach & ROV descent driven smoothly by repairProgress (0..100)
+    // Repair Ship approach driven smoothly by repairProgress (0..100)
     const prog = Math.max(0, Math.min(1, state.repairProgress / 100));
     const shipStartX = faultPos.x - 5.2;
     const shipStartZ = faultPos.z - 4.0;
@@ -1377,19 +1321,17 @@ export function buildMeridianSubseaScene(
     shipGroup.position.copy(shipPos);
     shipGroup.rotation.y = shipHeading;
 
-    // ROV lowers smoothly from beneath ship hull down to 1.85 units cleanly above severed cable
+    // Seed initial ROV position cleanly before first updateFrame tick
     const diveT = prog < 0.2 ? 0.15 : Math.min(1, (prog - 0.15) / 0.75);
     const smoothDive = diveT * diveT * (3 - 2 * diveT);
-    const rovTopY = WATER_SURFACE_Y - 1.1;
-    const rovWorkY = faultPos.y + 1.88;
+    const rovTopY = WATER_SURFACE_Y - 1.25;
+    const rovWorkY = faultPos.y + 1.56;
     rovPos.set(
       shipPos.x + (faultPos.x - shipPos.x) * smoothDive,
       rovTopY + (rovWorkY - rovTopY) * smoothDive,
       shipPos.z + (faultPos.z - shipPos.z) * smoothDive - 0.5 * (1 - smoothDive),
     );
-    rovGroup.position.copy(rovPos);
-    // Keep ROV level horizontally (yaw-only toward fault) so buoyancy fairing stays flat!
-    rovGroup.rotation.set(0, Math.atan2(faultPos.x - rovPos.x + 0.6, faultPos.z - rovPos.z + 0.8), 0);
+    livingActors.rovGroup.position.copy(rovPos);
     (bathyMat.uniforms.uRovPos.value as THREE.Vector3).copy(rovPos);
 
     rebuildUmbilicalIfDirty(shipPos, shipHeading, rovPos);
@@ -1410,12 +1352,20 @@ export function buildMeridianSubseaScene(
 
     // Update Cutaway Trunk colors & optical pulse shaders
     for (const [cid, entry] of trunkArmorMeshes.entries()) {
-      const isSevered = cutSet.has(cid);
+      const isHero = cid === 'CABLE-REDSEA-BAB';
+      const isSevered = cutSet.has(cid) && !(isHero && phaseCleared);
+      const isRestoredEmerald = isHero && phaseCleared;
       const isBypass = bypassSet.has(cid);
       const isSelected = cid === state.selectedCableId;
       entry.pulse.visible = state.dwdmPulsesEnabled;
 
-      if (isSevered) {
+      if (isRestoredEmerald) {
+        entry.mat.emissive.set('#059669');
+        entry.mat.emissiveIntensity = 0.85;
+        (entry.pulseMat.uniforms.uPrimaryColor.value as THREE.Color).set('#34d399');
+        (entry.pulseMat.uniforms.uAccentColor.value as THREE.Color).set('#a7f3d0');
+        entry.pulseMat.uniforms.uOpacity.value = 0.98;
+      } else if (isSevered) {
         entry.mat.emissive.set('#9f1239');
         entry.mat.emissiveIntensity = 0.72;
         (entry.pulseMat.uniforms.uPrimaryColor.value as THREE.Color).set('#f43f5e');
@@ -1447,7 +1397,9 @@ export function buildMeridianSubseaScene(
 
     // Update Instanced EDFA Repeater Status Collars
     repeaterSlots.forEach((slot, i) => {
-      if (cutSet.has(slot.cableId)) {
+      if (slot.cableId === 'CABLE-REDSEA-BAB' && phaseCleared) {
+        collarInstanced.setColorAt(i, colorBypass);
+      } else if (cutSet.has(slot.cableId)) {
         collarInstanced.setColorAt(i, colorFault);
       } else if (bypassSet.has(slot.cableId)) {
         collarInstanced.setColorAt(i, colorBypass);
@@ -1501,8 +1453,10 @@ export function buildMeridianSubseaScene(
     elapsedSec: number,
     state: SubseaStageSyncState,
     scratch: StageScratchPool,
+    pose?: SubseaChoreographyPose,
   ): void => {
     const isGlobal = state.cameraPreset === 'GLOBAL';
+    const activePose = pose ?? fallbackPose;
 
     if (!isGlobal) {
       // Animate BathymetrySonarGLSL MBES 128-beam sweep
@@ -1527,20 +1481,39 @@ export function buildMeridianSubseaScene(
       shipGroup.rotation.z = Math.sin(elapsedSec * 1.35) * 0.042;
       shipGroup.rotation.x = Math.cos(elapsedSec * 1.1) * 0.025;
 
-      // Subtle ROV hovering station-keeping trim
-      rovGroup.position.y = rovPos.y + Math.sin(elapsedSec * 2.1) * 0.085;
-      updateVolumetricFieldUniforms(rovFloodMat, elapsedSec);
+      // Wave 18 Living World Choreography: Pilot Officer, Triton ROV-07, Splice Arc, Emerald Pulses & Abyssal Fish
+      livingActors.update(
+        dt,
+        elapsedSec,
+        activePose,
+        faultPos,
+        faultTangent,
+        shipPos,
+        shipHeading,
+        heroCurve,
+        secondaryCurves,
+        scratch,
+        rovPos,
+      );
+      (bathyMat.uniforms.uRovPos.value as THREE.Vector3).copy(rovPos);
+      rebuildUmbilicalIfDirty(shipPos, shipHeading, rovPos);
 
       // Animate DWDM photon pulses & anchor-cut crimson shockwave
+      const pulseSpeed = activePose.phase === 'OTDR_PING' ? 2.4 : activePose.phase === 'LINK_LIVE' ? 1.65 : 1.25;
       for (let i = 0; i < pulseMaterials.length; i++) {
-        updateVolumetricFieldUniforms(pulseMaterials[i], elapsedSec * 1.25);
+        updateVolumetricFieldUniforms(pulseMaterials[i], elapsedSec * pulseSpeed);
       }
-      if (state.faultActive) {
+
+      const showHazard = state.faultActive && activePose.faultHazardWeight > 0.05;
+      faultGroup.visible = showHazard;
+      if (showHazard) {
         updateVolumetricFieldUniforms(shockMat, elapsedSec, {
           pulseRadius: (elapsedSec * 1.6) % 2.4,
           pulseOrigin: [faultPos.x, faultPos.y, faultPos.z],
         });
-        const sc = 0.85 + 0.35 * Math.sin(elapsedSec * 5.2);
+        shockMat.uniforms.uOpacity.value = 0.42 * activePose.faultHazardWeight;
+        hazardRingMat.opacity = 0.78 * activePose.faultHazardWeight;
+        const sc = (0.85 + 0.35 * Math.sin(elapsedSec * 5.2)) * activePose.faultHazardWeight;
         sparkCore.scale.setScalar(sc);
       }
 
@@ -1593,7 +1566,7 @@ export function buildMeridianSubseaScene(
   const getOrbitTarget = (preset: CameraPreset, out: THREE.Vector3): void => {
     switch (preset) {
       case 'CUTAWAY':
-        out.set(0.0, -0.1, 0.2);
+        out.set(0.5, 0.3, 0.2);
         break;
       case 'GLOBAL':
         // Offset target slightly right so Earth frames dead-center in left viewport when right drawer opens!
@@ -1603,7 +1576,8 @@ export function buildMeridianSubseaScene(
         out.set(faultPos.x, faultPos.y + 0.95, faultPos.z);
         break;
       case 'SHIP_DECK':
-        out.set(shipPos.x + 0.4, WATER_SURFACE_Y + 0.75, shipPos.z + 0.4);
+        // Frame ROV Pilot Control Pod & Bridge Officer alongside CS Rene Descartes!
+        out.set(8.6, WATER_SURFACE_Y + 2.0, 2.2);
         break;
     }
   };
@@ -1611,20 +1585,20 @@ export function buildMeridianSubseaScene(
   const getCameraTargetPos = (preset: CameraPreset, out: THREE.Vector3): void => {
     switch (preset) {
       case 'CUTAWAY':
-        // Tilted Hero 3/4 Bathymetric Ocean-Basin Cutaway framing entire slab plinth, water cap, ship & ROV
-        out.set(18.6, 13.8, 21.4);
+        // Tilted Hero 3/4 Bathymetric Ocean-Basin Cutaway framing slab, Ship, Pilot Control Pod & Triton ROV-07
+        out.set(18.6, 13.6, 21.4);
         break;
       case 'GLOBAL':
         // Full Orbital Earth framing Red Sea / Africa Cape Bypass / Europe / Indian Ocean with crisp Rayleigh limb
         out.set(16.8, 6.2, 16.4);
         break;
       case 'ROV_MACRO':
-        // Dramatic close-up underwater macro beside glowing horizontal ROV, EDFA titanium repeater & sparking break
-        out.set(faultPos.x + 4.4, faultPos.y + 2.5, faultPos.z + 5.2);
+        // Dramatic close-up underwater macro beside glowing yellow Triton ROV-07, claws, optical splice arc & repeater
+        out.set(faultPos.x + 4.4, faultPos.y + 2.4, faultPos.z + 5.2);
         break;
       case 'SHIP_DECK':
-        // Dramatic surface-skimming view across WaterFresnelGLSL & CS Rene Descartes
-        out.set(shipPos.x + 7.2, WATER_SURFACE_Y + 3.6, shipPos.z + 7.6);
+        // Hero close-up on ROV Pilot Officer inside illuminated Bridge Control Pod overlooking cable ship
+        out.set(13.2, WATER_SURFACE_Y + 3.4, 8.8);
         break;
     }
   };

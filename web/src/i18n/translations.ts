@@ -195,6 +195,9 @@ export interface TranslationBundle {
     leftRailToggle: string;
     apiTwinBadge: string;
     apiLiveBadge: string;
+    missionBarTitle: string;
+    autoCycleOn: string;
+    autoCycleOff: string;
   };
   drawer: {
     opticalTab: string;
@@ -424,8 +427,8 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       camShip: "Ship Deck",
       camCutawayBadge: "BAB EL-MANDEB BATHYMETRY CUTAWAY",
       camGlobalBadge: "GLOBAL DWDM ORBIT (11 TRUNKS)",
-      camRovBadge: "ROV VICTOR-6000 TRENCH MACRO",
-      camShipBadge: "CS RENE DESCARTES SURFACE DECK",
+      camRovBadge: "TRITON ROV-07 TRENCH MACRO",
+      camShipBadge: "ROV PILOT BRIDGE & CS RENE DESCARTES",
       lightCobalt: "Cobalt",
       lightGolden: "Golden",
       lightNight: "Night",
@@ -439,6 +442,9 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       leftRailToggle: "Trunks",
       apiTwinBadge: "DETERMINISTIC TWIN",
       apiLiveBadge: "LIVE API",
+      missionBarTitle: "ROV MISSION",
+      autoCycleOn: "AUTO: ON",
+      autoCycleOff: "AUTO: OFF",
     },
     drawer: {
       opticalTab: "Optical",
@@ -666,8 +672,8 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       camShip: "Tàu Cáp",
       camCutawayBadge: "MẶT CẮT ĐỊA HÌNH BIỂN ĐỎ",
       camGlobalBadge: "QUỸ ĐẠO DWDM TOÀN CẦU",
-      camRovBadge: "CẬN CẢNH ROV VICTOR-6000",
-      camShipBadge: "BOONG TÀU CS RENE DESCARTES",
+      camRovBadge: "CẬN CẢNH TRITON ROV-07",
+      camShipBadge: "BUỒNG LÁI ROV & CS RENE DESCARTES",
       lightCobalt: "Biển Sâu",
       lightGolden: "Hoàng Hôn",
       lightNight: "Đêm NOC",
@@ -681,6 +687,9 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       leftRailToggle: "Tuyến Cáp",
       apiTwinBadge: "BẢN SAO SỐ 1:1",
       apiLiveBadge: "API TRỰC TIẾP",
+      missionBarTitle: "NHIỆM VỤ ROV",
+      autoCycleOn: "TỰ ĐỘNG: BẬT",
+      autoCycleOff: "TỰ ĐỘNG: TẮT",
     },
     drawer: {
       opticalTab: "Quang Học",

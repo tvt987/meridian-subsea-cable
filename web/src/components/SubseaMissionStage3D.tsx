@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
   HoverCalloutManager,
@@ -15,7 +15,24 @@ import {
   type SubseaStageSyncState,
 } from "../graphics/subseaSceneBuilder";
 import type { PelagicLightingPreset } from "../graphics/subseaShaders";
-import type { CameraPreset, FaultRerouteResponse, LinkBudgetResponse } from "../engine/types";
+import {
+  SUBSEA_ACTIVITY_PHASES,
+  createEmptyChoreographyPose,
+  createInitialSubseaDirectorState,
+  evaluateSubseaChoreography,
+  getSubseaPhaseMeta,
+  selectSubseaPhase,
+  stepSubseaDirector,
+  toggleSubseaAutoCycle,
+  type SubseaActivityPhaseId,
+  type SubseaDirectorState,
+} from "../engine/subseaActivityDirector";
+import type {
+  CameraPreset,
+  FaultRerouteResponse,
+  LinkBudgetResponse,
+  Locale,
+} from "../engine/types";
 import type { TranslationBundle } from "../i18n/translations";
 
 export interface SubseaMissionStage3DProps {
@@ -33,6 +50,7 @@ export interface SubseaMissionStage3DProps {
   autoOrbit: boolean;
   cameraResetToken: number;
   interactionMode: "inspect" | "inject-cut";
+  locale?: Locale;
   onPickCable: (cableId: string) => void;
   onPickAssetInfo?: (meta: PickableHitMetadata) => void;
   t: TranslationBundle;
@@ -64,6 +82,7 @@ export default function SubseaMissionStage3D({
   autoOrbit,
   cameraResetToken,
   interactionMode,
+  locale = "en",
   onPickCable,
   onPickAssetInfo,
   t,
@@ -72,6 +91,11 @@ export default function SubseaMissionStage3D({
   const [webglReady, setWebglReady] = useState(true);
   const [hoveredMeta, setHoveredMeta] = useState<PickableHitMetadata | null>(null);
   const [calloutPins, setCalloutPins] = useState<ProjectedCalloutPin[]>([]);
+  const [activePhase, setActivePhase] = useState<SubseaActivityPhaseId>("ROV_DIVE");
+  const [autoCycle, setAutoCycle] = useState<boolean>(true);
+
+  const directorRef = useRef<SubseaDirectorState>(createInitialSubseaDirectorState("ROV_DIVE", true));
+  const poseRef = useRef(createEmptyChoreographyPose());
 
   const latestStateRef = useRef<SubseaStageSyncState>({
     selectedCableId,
@@ -86,6 +110,7 @@ export default function SubseaMissionStage3D({
     pfeOverlayEnabled,
     dwdmPulsesEnabled,
     autoOrbit,
+    activityPhase: "ROV_DIVE",
   });
 
   const interactionModeRef = useRef(interactionMode);
@@ -95,6 +120,33 @@ export default function SubseaMissionStage3D({
 
   const builtSceneRef = useRef<BuiltSubseaScene | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
+
+  const handleSelectMissionPhase = useCallback((phaseId: SubseaActivityPhaseId) => {
+    const nextDir = selectSubseaPhase(directorRef.current, phaseId);
+    directorRef.current = nextDir;
+    setActivePhase(nextDir.activePhase);
+    setAutoCycle(nextDir.autoCycle);
+
+    const nextState: SubseaStageSyncState = {
+      ...latestStateRef.current,
+      activityPhase: nextDir.activePhase,
+    };
+    latestStateRef.current = nextState;
+
+    const built = builtSceneRef.current;
+    const runtime = runtimeRef.current;
+    if (built && runtime) {
+      built.applyState(nextState);
+      runtime.invalidateShadows();
+      runtime.renderSingleFrame(0.016);
+    }
+  }, []);
+
+  const handleToggleAutoCycle = useCallback(() => {
+    const nextDir = toggleSubseaAutoCycle(directorRef.current);
+    directorRef.current = nextDir;
+    setAutoCycle(nextDir.autoCycle);
+  }, []);
 
   // Spherical orbit rig state (zero-allocation damped camera controller)
   const orbitStateRef = useRef({
@@ -134,6 +186,7 @@ export default function SubseaMissionStage3D({
       pfeOverlayEnabled,
       dwdmPulsesEnabled,
       autoOrbit,
+      activityPhase: directorRef.current.activePhase,
     };
     latestStateRef.current = nextState;
 
@@ -376,7 +429,22 @@ export default function SubseaMissionStage3D({
       );
       camera.lookAt(orb.lookAt);
 
-      built.updateFrame(dt, elapsedSec, state, scratch);
+      // Step Living World Activity Director (clamped dt <= 0.05s) & evaluate choreography pose
+      const prevPhase = directorRef.current.activePhase;
+      const nextDir = stepSubseaDirector(directorRef.current, dt);
+      directorRef.current = nextDir;
+      if (nextDir.activePhase !== prevPhase) {
+        const synced: SubseaStageSyncState = {
+          ...latestStateRef.current,
+          activityPhase: nextDir.activePhase,
+        };
+        latestStateRef.current = synced;
+        built.applyState(synced);
+        setActivePhase(nextDir.activePhase);
+      }
+
+      const pose = evaluateSubseaChoreography(nextDir, elapsedSec, poseRef.current);
+      built.updateFrame(dt, elapsedSec, latestStateRef.current, scratch, pose);
 
       // Update hover-only callout pin projection at <= 15Hz (only when hovering -> zero label soup!)
       const now = performance.now();
@@ -421,6 +489,8 @@ export default function SubseaMissionStage3D({
     );
   }
 
+  const activePhaseMeta = getSubseaPhaseMeta(activePhase);
+
   return (
     <div className="stage-viewport-wrap" ref={containerRef} data-testid="subsea-3d-stage">
       {/* Compact top-left live scene badge (frosted >= 7:1 contrast, never blocks canvas center) */}
@@ -455,6 +525,56 @@ export default function SubseaMissionStage3D({
           {t.stage.legendRovShip}
         </span>
       </div>
+
+      {/* Wave 18 Interactive Subsea ROV Mission Bar (4 choreography phases + Auto-Cycle toggle) */}
+      {cameraPreset !== "GLOBAL" && (
+        <div
+          className="subsea-mission-bar"
+          role="region"
+          aria-label={t.stage.missionBarTitle}
+          data-testid="subsea-mission-bar"
+        >
+          <div className="mission-bar-meta">
+            <span
+              className="mission-live-dot"
+              style={{ backgroundColor: activePhaseMeta.accentHex }}
+            />
+            <span className="mission-telemetry mono">
+              {locale === "vi" ? activePhaseMeta.telemetryVi : activePhaseMeta.telemetryEn}
+            </span>
+          </div>
+
+          <div className="mission-phase-group" role="group" aria-label={t.stage.missionBarTitle}>
+            {SUBSEA_ACTIVITY_PHASES.map((phase) => {
+              const isActive = phase.id === activePhase;
+              return (
+                <button
+                  key={phase.id}
+                  type="button"
+                  data-phase={phase.id}
+                  className={`mission-phase-btn${isActive ? " active" : ""}`}
+                  aria-pressed={isActive}
+                  onClick={() => handleSelectMissionPhase(phase.id)}
+                >
+                  <span className="mission-step-code mono">{phase.code}</span>
+                  <span>{locale === "vi" ? phase.labelVi : phase.labelEn}</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              data-testid="mission-auto-toggle"
+              className={`mission-auto-btn${autoCycle ? " active" : ""}`}
+              aria-pressed={autoCycle}
+              onClick={handleToggleAutoCycle}
+            >
+              <i className="mission-auto-dot" />
+              <span>{autoCycle ? t.stage.autoCycleOn : t.stage.autoCycleOff}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Hover-Only Precision Callout Pin (Zero label soup!) */}
       {hoveredMeta && (

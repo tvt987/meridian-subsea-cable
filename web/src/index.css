@@ -622,6 +622,145 @@ body,
   background: #facc15;
 }
 
+/* WAVE 18 INTERACTIVE SUBSEA ROV MISSION DIRECTOR BAR */
+.subsea-mission-bar {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: calc(100% - 365px);
+  z-index: 9;
+  pointer-events: auto;
+}
+
+.mission-bar-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: rgba(6, 16, 29, 0.88);
+  border: 1px solid rgba(110, 182, 212, 0.3);
+  max-width: 100%;
+}
+
+.mission-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.mission-telemetry {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #e6f4fa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mission-phase-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgba(6, 16, 29, 0.9);
+  border: 1px solid rgba(110, 182, 212, 0.34);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+.mission-phase-btn,
+.mission-auto-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid rgba(110, 182, 212, 0.22);
+  background: rgba(10, 24, 42, 0.92);
+  color: #b7d3e3;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 160ms var(--ease-expo), background 160ms var(--ease-expo), color 160ms var(--ease-expo);
+}
+
+.mission-phase-btn:hover,
+.mission-auto-btn:hover {
+  border-color: rgba(34, 211, 238, 0.65);
+  color: #ffffff;
+}
+
+.mission-step-code {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  opacity: 0.85;
+}
+
+.mission-phase-btn.active {
+  border-color: var(--accent-cyan);
+  background: rgba(34, 211, 238, 0.22);
+  color: #f4fbff;
+}
+
+.mission-phase-btn[data-phase="CABLE_SPLICE"].active {
+  border-color: var(--accent-gold);
+  background: rgba(251, 191, 36, 0.2);
+  color: #fef3c7;
+}
+
+.mission-phase-btn[data-phase="CABLE_SPLICE"].active .mission-step-code {
+  color: var(--accent-gold);
+}
+
+.mission-phase-btn[data-phase="OTDR_PING"].active,
+.mission-phase-btn[data-phase="LINK_LIVE"].active {
+  border-color: var(--accent-emerald);
+  background: rgba(16, 185, 129, 0.22);
+  color: #d1fae5;
+}
+
+.mission-phase-btn[data-phase="OTDR_PING"].active .mission-step-code,
+.mission-phase-btn[data-phase="LINK_LIVE"].active .mission-step-code {
+  color: var(--accent-emerald);
+}
+
+.mission-auto-btn {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+
+.mission-auto-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+  display: inline-block;
+}
+
+.mission-auto-btn.active {
+  border-color: rgba(52, 211, 153, 0.6);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+
+.mission-auto-btn.active .mission-auto-dot {
+  background: var(--accent-emerald);
+}
+
 .stage-hover-readout {
   position: absolute;
   top: 12px;
@@ -1480,9 +1619,38 @@ body,
   }
 
   .stage-hud-legend {
-    flex-wrap: wrap;
-    max-width: calc(100% - 24px);
-    gap: 6px;
+    display: none;
+  }
+
+  .subsea-mission-bar {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 16px);
+    align-items: stretch;
+  }
+
+  .mission-bar-meta {
+    align-self: flex-start;
+    padding: 2px 7px;
+  }
+
+  .mission-telemetry {
+    font-size: 9px;
+  }
+
+  .mission-phase-group {
+    justify-content: flex-start;
+    gap: 3px;
+    padding: 3px;
+  }
+
+  .mission-phase-btn,
+  .mission-auto-btn {
+    height: 24px;
+    padding: 0 6px;
+    font-size: 9.5px;
+    gap: 3px;
   }
 }
 
