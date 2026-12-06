@@ -21,6 +21,7 @@ import { BrandGlobeIcon } from "./components/Icons";
 
 const SubseaMissionStage3D = lazy(() => import("./components/SubseaMissionStage3D"));
 const SubseaWorkbenchDrawer = lazy(() => import("./components/SubseaWorkbenchDrawer"));
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 type PresetScenarioId = "NOMINAL" | "RED_SEA" | "ATLANTIC" | "PACIFIC" | "DUAL_CHOKE";
 
@@ -57,6 +58,7 @@ export default function App() {
   const [apiMode] = useState<RuntimeApiMode>(() => detectInitialApiMode());
   const [leftRailOpen, setLeftRailOpen] = useState<boolean>(true);
   const [drawerTab, setDrawerTab] = useState<WorkbenchDrawerTab | null>(null);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
 
   // 3D Stage & Environmental Controls
@@ -209,6 +211,12 @@ export default function App() {
   useEffect(() => {
     const drawerOrder: readonly WorkbenchDrawerTab[] = ["optical", "otdr", "pfe", "resilience"];
     const onKeyDown = (e: KeyboardEvent) => {
+      if (docsOpen) {
+        if (e.key === "Escape") {
+          setDocsOpen(false);
+        }
+        return;
+      }
       const action = resolveStudioShortcut(e);
       if (!action) return;
       if (action.type === "tab") {
@@ -230,7 +238,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [docsOpen]);
 
   const cutSet = useMemo(
     () =>
@@ -308,6 +316,24 @@ export default function App() {
               </button>
             ))}
           </nav>
+
+          <button
+            type="button"
+            className={`docs-launcher-btn${docsOpen ? " active" : ""}`}
+            data-testid="project-docs-launcher"
+            onClick={() => {
+              setShortcutsOpen(false);
+              setDocsOpen((p) => !p);
+            }}
+            aria-expanded={docsOpen}
+            aria-label={locale === "vi" ? "Mở tài liệu & kiến trúc dự án" : "Open project docs & architecture dossier"}
+          >
+            <span className="docs-launcher-dot" />
+            <span className="docs-launcher-full">
+              {locale === "vi" ? "Tài Liệu" : "Docs & Tech"}
+            </span>
+            <span className="docs-launcher-short">Docs</span>
+          </button>
 
           <div className="lang-switch" role="group" aria-label="Language">
             <button
@@ -631,6 +657,15 @@ export default function App() {
             </div>
           </div>
         </aside>
+      )}
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            isOpen={docsOpen}
+            onClose={() => setDocsOpen(false)}
+            locale={locale}
+          />
+        </Suspense>
       )}
     </div>
   );
