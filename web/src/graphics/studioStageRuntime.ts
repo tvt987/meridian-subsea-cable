@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { DisposableRegistry } from './proceduralPbrFoundry';
 
 export type RenderTier = 'high-gpu' | 'balanced-swiftshader';
@@ -46,10 +42,13 @@ export interface RenderTierProfile {
 const SOFTWARE_GPU_PATTERN =
   /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|microsoft\s+basic\s+render|virtualbox|vmware|swrast/i;
 
+const INTEGRATED_GPU_PATTERN =
+  /intel|uhd|iris|radeon\s+graphics|radeon\(tm\)\s+vega|vega\s+\d|mali|adreno|powervr/i;
+
 /**
- * Detects hardware GPU vs software/SwiftShader WebGL rasterizers so headless
- * Playwright and low-power GPUs automatically pace submissions and cache shadows
- * (avoiding Chromium GPU command-buffer stalls) while hardware GPUs run full 60 FPS.
+ * Detects hardware GPU vs integrated GPU vs software/SwiftShader WebGL rasterizers so
+ * headless Playwright and low-power GPUs automatically pace submissions, downscale shadow
+ * maps (512 / BasicShadowMap on SwiftShader, <= 1024 on discrete GPU), and bypass bloom.
  */
 export function detectRenderTier(
   gl: WebGLRenderingContext | WebGL2RenderingContext | null,
@@ -94,13 +93,15 @@ export function detectRenderTier(
     };
   }
 
+  const isIntegrated = INTEGRATED_GPU_PATTERN.test(rendererString);
+
   return {
     tier: 'high-gpu',
     rendererString,
     vendorString,
-    maxDpr: 2,
-    shadowMapSize: 2048,
-    enableBloom: true,
+    maxDpr: isIntegrated ? 1.25 : 1.5,
+    shadowMapSize: isIntegrated ? 512 : 1024,
+    enableBloom: !isIntegrated,
     minFrameIntervalMs: 0,
     shadowAutoUpdate: true,
   };
@@ -189,15 +190,27 @@ export interface HalfResBloomOptions {
 }
 
 /**
- * Optional half-resolution (0.5x) selective HDR bloom pipeline for hardware GPUs.
- * Never instantiate on balanced-swiftshader tier (native GLSL glow provides parity).
+ * Lazy-loaded half-resolution (0.5x) selective HDR bloom pipeline for discrete hardware GPUs.
+ * Dynamically imports postprocessing modules so SwiftShader & integrated GPUs pay ZERO bundle cost.
  */
-export function createHalfResBloomPipeline(
+export async function createHalfResBloomPipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   options: HalfResBloomOptions = {},
-): StagePostProcessor {
+): Promise<StagePostProcessor> {
+  const [
+    { EffectComposer },
+    { RenderPass },
+    { UnrealBloomPass },
+    { OutputPass },
+  ] = await Promise.all([
+    import('three/examples/jsm/postprocessing/EffectComposer.js'),
+    import('three/examples/jsm/postprocessing/RenderPass.js'),
+    import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+    import('three/examples/jsm/postprocessing/OutputPass.js'),
+  ]);
+
   const scale = options.resolutionScale ?? 0.5;
   const size = renderer.getSize(new THREE.Vector2());
   const composer = new EffectComposer(renderer);
@@ -482,7 +495,11 @@ export class StudioStageRuntime {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.activeTier === 'high-gpu'
+        ? this.isIntegratedHardwareGpu()
+          ? THREE.PCFShadowMap
+          : THREE.PCFSoftShadowMap
+        : THREE.BasicShadowMap;
     // On balanced-swiftshader, avoid 60x/sec CPU shadow re-rasterization: render shadows on demand via invalidateShadows()
     this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
     this.renderer.shadowMap.needsUpdate = true;
@@ -495,13 +512,31 @@ export class StudioStageRuntime {
       this.container.appendChild(canvas);
     }
 
-    if (this.activeTier === 'high-gpu' && !this.isIntegratedHardwareGpu() && options.enablePostBloomOnHighGpu === true) {
-      this.postProcessor = createHalfResBloomPipeline(
+    if (
+      this.activeTier === 'high-gpu' &&
+      !this.isIntegratedHardwareGpu() &&
+      options.enablePostBloomOnHighGpu === true
+    ) {
+      void createHalfResBloomPipeline(
         this.renderer,
         this.scene,
         this.camera,
         options.bloomOptions,
-      );
+      )
+        .then((pipeline) => {
+          if (this.isDisposed || this.activeTier !== 'high-gpu') {
+            pipeline.dispose();
+            return;
+          }
+          this.postProcessor = pipeline;
+          const rect = this.container.getBoundingClientRect();
+          const w = Math.max(1, Math.floor(rect.width || this.container.clientWidth || 1280));
+          const h = Math.max(1, Math.floor(rect.height || this.container.clientHeight || 720));
+          pipeline.setSize(w, h);
+        })
+        .catch(() => {
+          // Graceful fallback to direct renderer.render() if dynamic postprocessing fails
+        });
     }
 
     this.resize();

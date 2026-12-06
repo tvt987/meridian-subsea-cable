@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { detectInitialApiMode } from "./engine/apiClient";
 import { getCableById, SUBSEA_CABLES } from "./engine/catalog";
 import { analyzeFaultReroute } from "./engine/faultReroute";
@@ -95,18 +95,34 @@ export default function App() {
   });
 
   const t = TRANSLATIONS[locale];
+  const deferredBudgetRequest = useDeferredValue(budgetRequest);
+  const deferredFaultRequest = useDeferredValue(faultRequest);
+  const deferredPfeRequest = useDeferredValue(pfeRequest);
+  const deferredRepairProgress = useDeferredValue(repairProgress);
+
   const catalog = useMemo(() => buildCablesCatalog(), []);
-  const selectedBudget = useMemo(() => computeLinkBudget(budgetRequest), [budgetRequest]);
-  const faultReroute = useMemo(() => analyzeFaultReroute(faultRequest), [faultRequest]);
-  const pfeProfile = useMemo(() => computePfePowerProfile(pfeRequest), [pfeRequest]);
+  const selectedBudget = useMemo(
+    () => computeLinkBudget(deferredBudgetRequest),
+    [deferredBudgetRequest],
+  );
+  const faultReroute = useMemo(
+    () => analyzeFaultReroute(deferredFaultRequest),
+    [deferredFaultRequest],
+  );
+  const pfeProfile = useMemo(
+    () => computePfePowerProfile(deferredPfeRequest),
+    [deferredPfeRequest],
+  );
 
   const handleSelectCable = useCallback((cableId: string) => {
     const cable = getCableById(cableId);
     if (!cable) return;
-    setSelectedCableId(cable.id);
-    setLastPickedLabel(cable.id);
-    setBudgetRequest(makeBudgetRequestFromCable(cable.id));
-    setPfeRequest(makePfeRequestFromCable(cable.id));
+    startTransition(() => {
+      setSelectedCableId(cable.id);
+      setLastPickedLabel(cable.id);
+      setBudgetRequest(makeBudgetRequestFromCable(cable.id));
+      setPfeRequest(makePfeRequestFromCable(cable.id));
+    });
   }, []);
 
   const handlePick3dCable = useCallback(
@@ -115,15 +131,17 @@ export default function App() {
       if (!cable) return;
       handleSelectCable(cable.id);
       if (interactionMode === "inject-cut") {
-        setFaultActive(true);
-        setFaultRequest((prev) => ({
-          ...prev,
-          faultCableId: cable.id,
-          faultDistanceKm: Math.round(cable.lengthKm * 0.36),
-          sourceHubId: cable.fromHubId,
-          targetHubId: cable.toHubId,
-          additionalCutCableIds: [],
-        }));
+        startTransition(() => {
+          setFaultActive(true);
+          setFaultRequest((prev) => ({
+            ...prev,
+            faultCableId: cable.id,
+            faultDistanceKm: Math.round(cable.lengthKm * 0.36),
+            sourceHubId: cable.fromHubId,
+            targetHubId: cable.toHubId,
+            additionalCutCableIds: [],
+          }));
+        });
       }
     },
     [handleSelectCable, interactionMode],
@@ -135,76 +153,94 @@ export default function App() {
 
   const handleApplyScenario = useCallback(
     (scenario: PresetScenarioId) => {
-      setActiveScenario(scenario);
-      switch (scenario) {
-        case "NOMINAL":
-          setFaultActive(false);
-          setPfeRequest((prev) => ({ ...prev, shuntFaultDistanceKm: null }));
-          break;
-        case "RED_SEA":
-          setFaultActive(true);
-          handleSelectCable("CABLE-REDSEA-BAB");
-          setFaultRequest({
-            faultCableId: "CABLE-REDSEA-BAB",
-            faultDistanceKm: 1620,
-            faultType: "ANCHOR_DRAG",
-            sourceHubId: "MRS",
-            targetHubId: "BOM",
-            additionalCutCableIds: [],
-            baselineTrafficTbps: 120,
-          });
-          break;
-        case "ATLANTIC":
-          setFaultActive(true);
-          handleSelectCable("CABLE-TA-NORTH");
-          setFaultRequest({
-            faultCableId: "CABLE-TA-NORTH",
-            faultDistanceKm: 2240,
-            faultType: "TRAWLER_SNAG",
-            sourceHubId: "NY",
-            targetHubId: "CRW",
-            additionalCutCableIds: [],
-            baselineTrafficTbps: 140,
-          });
-          break;
-        case "PACIFIC":
-          setFaultActive(true);
-          handleSelectCable("CABLE-TP-NORTH");
-          setFaultRequest({
-            faultCableId: "CABLE-TP-NORTH",
-            faultDistanceKm: 2350,
-            faultType: "SEISMIC_TURBIDITY",
-            sourceHubId: "TYO",
-            targetHubId: "LAX",
-            additionalCutCableIds: [],
-            baselineTrafficTbps: 130,
-          });
-          break;
-        case "DUAL_CHOKE":
-          setFaultActive(true);
-          handleSelectCable("CABLE-REDSEA-BAB");
-          setFaultRequest({
-            faultCableId: "CABLE-REDSEA-BAB",
-            faultDistanceKm: 1620,
-            faultType: "ANCHOR_DRAG",
-            sourceHubId: "MRS",
-            targetHubId: "SGP",
-            additionalCutCableIds: ["CABLE-CAPE-BYPASS"],
-            baselineTrafficTbps: 110,
-          });
-          break;
-      }
+      startTransition(() => {
+        setActiveScenario(scenario);
+        switch (scenario) {
+          case "NOMINAL":
+            setFaultActive(false);
+            setPfeRequest((prev) => ({ ...prev, shuntFaultDistanceKm: null }));
+            break;
+          case "RED_SEA":
+            setFaultActive(true);
+            handleSelectCable("CABLE-REDSEA-BAB");
+            setFaultRequest({
+              faultCableId: "CABLE-REDSEA-BAB",
+              faultDistanceKm: 1620,
+              faultType: "ANCHOR_DRAG",
+              sourceHubId: "MRS",
+              targetHubId: "BOM",
+              additionalCutCableIds: [],
+              baselineTrafficTbps: 120,
+            });
+            break;
+          case "ATLANTIC":
+            setFaultActive(true);
+            handleSelectCable("CABLE-TA-NORTH");
+            setFaultRequest({
+              faultCableId: "CABLE-TA-NORTH",
+              faultDistanceKm: 2240,
+              faultType: "TRAWLER_SNAG",
+              sourceHubId: "NY",
+              targetHubId: "CRW",
+              additionalCutCableIds: [],
+              baselineTrafficTbps: 140,
+            });
+            break;
+          case "PACIFIC":
+            setFaultActive(true);
+            handleSelectCable("CABLE-TP-NORTH");
+            setFaultRequest({
+              faultCableId: "CABLE-TP-NORTH",
+              faultDistanceKm: 2350,
+              faultType: "SEISMIC_TURBIDITY",
+              sourceHubId: "TYO",
+              targetHubId: "LAX",
+              additionalCutCableIds: [],
+              baselineTrafficTbps: 130,
+            });
+            break;
+          case "DUAL_CHOKE":
+            setFaultActive(true);
+            handleSelectCable("CABLE-REDSEA-BAB");
+            setFaultRequest({
+              faultCableId: "CABLE-REDSEA-BAB",
+              faultDistanceKm: 1620,
+              faultType: "ANCHOR_DRAG",
+              sourceHubId: "MRS",
+              targetHubId: "SGP",
+              additionalCutCableIds: ["CABLE-CAPE-BYPASS"],
+              baselineTrafficTbps: 110,
+            });
+            break;
+        }
+      });
     },
     [handleSelectCable],
   );
+
+  const handleUpdateBudgetRequest = useCallback((patch: Partial<LinkBudgetRequest>) => {
+    setBudgetRequest((prev) => ({ ...prev, ...patch }));
+  }, []);
 
   const handleUpdateFaultRequest = useCallback((patch: Partial<FaultRerouteRequest>) => {
     setFaultActive(true);
     setFaultRequest((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const handleUpdatePfeRequest = useCallback((patch: Partial<PfeProfileRequest>) => {
+    setPfeRequest((prev) => ({ ...prev, ...patch }));
+  }, []);
+
   const handleToggleDrawer = useCallback((tab: WorkbenchDrawerTab) => {
-    setDrawerTab((prev) => (prev === tab ? null : tab));
+    startTransition(() => {
+      setDrawerTab((prev) => (prev === tab ? null : tab));
+    });
+  }, []);
+
+  const handleTourCameraPreset = useCallback((preset: CameraPreset) => {
+    startTransition(() => {
+      setCameraPreset(preset);
+    });
   }, []);
 
   // Keyboard shortcuts (1-4 drawers, Space orbit, R camera reset, L EN/VI, ? help, Esc close)
@@ -474,19 +510,21 @@ export default function App() {
               selectedBudget={selectedBudget}
               faultActive={faultActive}
               faultReroute={faultReroute}
-              additionalCutCableIds={faultRequest.additionalCutCableIds ?? []}
+              additionalCutCableIds={deferredFaultRequest.additionalCutCableIds ?? []}
               cameraPreset={cameraPreset}
               lightingPreset={lightingPreset}
-              repairProgress={repairProgress}
+              repairProgress={deferredRepairProgress}
               sonarEnabled={sonarEnabled}
               pfeOverlayEnabled={pfeOverlayEnabled}
               dwdmPulsesEnabled={dwdmPulsesEnabled}
               autoOrbit={autoOrbit}
               cameraResetToken={cameraResetToken}
               interactionMode={interactionMode}
+              docsOpen={docsOpen}
               locale={locale}
               onPickCable={handlePick3dCable}
               onPickAssetInfo={handlePickAssetInfo}
+              onCameraPresetChange={handleTourCameraPreset}
               t={t}
             />
           </Suspense>
@@ -496,22 +534,20 @@ export default function App() {
             <Suspense fallback={<div className="drawer-loading mono">Loading optical workbench...</div>}>
               <SubseaWorkbenchDrawer
                 activeTab={drawerTab}
-                onSelectTab={setDrawerTab}
+                onSelectTab={(tab) => startTransition(() => setDrawerTab(tab))}
                 onClose={() => setDrawerTab(null)}
                 locale={locale}
                 budgetRequest={budgetRequest}
                 budget={selectedBudget}
                 onSelectPresetCable={handleSelectCable}
-                onUpdateBudgetRequest={(patch) =>
-                  setBudgetRequest((prev) => ({ ...prev, ...patch }))
-                }
+                onUpdateBudgetRequest={handleUpdateBudgetRequest}
                 faultActive={faultActive}
                 faultRequest={faultRequest}
                 faultReroute={faultReroute}
                 onUpdateFaultRequest={handleUpdateFaultRequest}
                 pfeRequest={pfeRequest}
                 pfeProfile={pfeProfile}
-                onUpdatePfeRequest={(patch) => setPfeRequest((prev) => ({ ...prev, ...patch }))}
+                onUpdatePfeRequest={handleUpdatePfeRequest}
                 t={t}
               />
             </Suspense>
@@ -535,7 +571,12 @@ export default function App() {
               type="button"
               data-cam={cam}
               className={`dock-btn${cameraPreset === cam ? " active" : ""}`}
-              onClick={() => setCameraPreset(cam)}
+              onClick={() => {
+                startTransition(() => {
+                  setCameraPreset(cam);
+                  setCameraResetToken((prev) => prev + 1);
+                });
+              }}
             >
               {label}
             </button>
@@ -557,7 +598,7 @@ export default function App() {
               type="button"
               data-light={preset}
               className={`dock-btn light-btn${lightingPreset === preset ? " active" : ""}`}
-              onClick={() => setLightingPreset(preset)}
+              onClick={() => startTransition(() => setLightingPreset(preset))}
             >
               {label}
             </button>

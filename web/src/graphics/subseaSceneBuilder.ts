@@ -76,6 +76,7 @@ export interface BuiltSubseaScene {
   ) => void;
   readonly getOrbitTarget: (preset: CameraPreset, out: THREE.Vector3) => void;
   readonly getCameraTargetPos: (preset: CameraPreset, out: THREE.Vector3) => void;
+  readonly getFaultWorldPosition: (out: THREE.Vector3) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -468,7 +469,8 @@ export function buildMeridianSubseaScene(
   const sunLight = new THREE.DirectionalLight(palette.sunColorHex, palette.sunIntensity);
   sunLight.position.set(palette.sunDir[0] * 26, palette.sunDir[1] * 26, palette.sunDir[2] * 26);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  const clampedShadowMap = Math.min(1024, Math.max(256, shadowMapSize));
+  sunLight.shadow.mapSize.set(clampedShadowMap, clampedShadowMap);
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 68;
   sunLight.shadow.camera.left = -18;
@@ -1070,7 +1072,7 @@ export function buildMeridianSubseaScene(
   faultGroup.add(draggedAnchor);
   cutawayGroup.add(faultGroup);
 
-  // Umbilical catenary tether connecting Ship Aft A-Frame -> Triton ROV-07 (rebuilt only when quantized pos changes!)
+  // Zero-allocation pre-allocated cubic-Bezier tubular umbilical (Ship Aft A-Frame -> Triton ROV-07)
   const umbilicalMat = registry.track(
     new THREE.MeshStandardMaterial({
       color: '#eab308',
@@ -1080,7 +1082,32 @@ export function buildMeridianSubseaScene(
       emissiveIntensity: 0.24,
     }),
   );
-  let umbilicalMesh: THREE.Mesh | null = null;
+  const UMB_SEGS = 22;
+  const UMB_RADIAL = 6;
+  const UMB_RADIUS = 0.048;
+  const umbVertCount = (UMB_SEGS + 1) * (UMB_RADIAL + 1);
+  const umbPositions = new Float32Array(umbVertCount * 3);
+  const umbNormals = new Float32Array(umbVertCount * 3);
+  const umbIndices: number[] = [];
+  for (let i = 0; i < UMB_SEGS; i++) {
+    for (let j = 0; j < UMB_RADIAL; j++) {
+      const a = i * (UMB_RADIAL + 1) + j;
+      const b = (i + 1) * (UMB_RADIAL + 1) + j;
+      const c = (i + 1) * (UMB_RADIAL + 1) + (j + 1);
+      const d = i * (UMB_RADIAL + 1) + (j + 1);
+      umbIndices.push(a, b, d, b, c, d);
+    }
+  }
+  const umbPosAttr = new THREE.BufferAttribute(umbPositions, 3);
+  const umbNormAttr = new THREE.BufferAttribute(umbNormals, 3);
+  const umbilicalGeo = registry.track(new THREE.BufferGeometry());
+  umbilicalGeo.setAttribute('position', umbPosAttr);
+  umbilicalGeo.setAttribute('normal', umbNormAttr);
+  umbilicalGeo.setIndex(umbIndices);
+  const umbilicalMesh = new THREE.Mesh(umbilicalGeo, umbilicalMat);
+  umbilicalMesh.frustumCulled = false;
+  cutawayGroup.add(umbilicalMesh);
+
   let lastUmbilicalSig = '';
   const umbilicalPts = [
     new THREE.Vector3(),
@@ -1088,18 +1115,23 @@ export function buildMeridianSubseaScene(
     new THREE.Vector3(),
     new THREE.Vector3(),
   ];
-  registry.track({
-    dispose: () => {
-      if (umbilicalMesh) {
-        umbilicalMesh.geometry.dispose();
-        umbilicalMesh = null;
-      }
-    },
-  });
+  const umbCenter = new THREE.Vector3();
+  const umbTan = new THREE.Vector3();
+  const umbNorm = new THREE.Vector3();
+  const umbBinorm = new THREE.Vector3();
+  const umbRefUp = new THREE.Vector3(0, 1, 0);
+  const umbAltUp = new THREE.Vector3(1, 0, 0);
+  const umbRingCos = new Float32Array(UMB_RADIAL + 1);
+  const umbRingSin = new Float32Array(UMB_RADIAL + 1);
+  for (let j = 0; j <= UMB_RADIAL; j++) {
+    const theta = (j / UMB_RADIAL) * Math.PI * 2;
+    umbRingCos[j] = Math.cos(theta);
+    umbRingSin[j] = Math.sin(theta);
+  }
 
   const rebuildUmbilicalIfDirty = (shipPos: THREE.Vector3, shipYaw: number, rovPos: THREE.Vector3): void => {
-    const sig = `${shipPos.x.toFixed(1)},${shipPos.z.toFixed(1)},${rovPos.x.toFixed(1)},${rovPos.y.toFixed(1)},${rovPos.z.toFixed(1)}`;
-    if (sig === lastUmbilicalSig && umbilicalMesh) return;
+    const sig = `${Math.round(shipPos.x * 5)},${Math.round(shipPos.z * 5)},${Math.round(rovPos.x * 5)},${Math.round(rovPos.y * 5)},${Math.round(rovPos.z * 5)}`;
+    if (sig === lastUmbilicalSig) return;
     lastUmbilicalSig = sig;
 
     const sinY = Math.sin(shipYaw);
@@ -1108,23 +1140,68 @@ export function buildMeridianSubseaScene(
     const ay = shipPos.y + aFrameAnchorLocal.y;
     const az = shipPos.z - aFrameAnchorLocal.x * sinY + aFrameAnchorLocal.z * cosY;
 
-    umbilicalPts[0].set(ax, ay, az);
-    umbilicalPts[1].set(
+    const p0 = umbilicalPts[0].set(ax, ay, az);
+    const p1 = umbilicalPts[1].set(
       ax * 0.65 + rovPos.x * 0.35,
       ay * 0.42 + rovPos.y * 0.58,
       az * 0.65 + rovPos.z * 0.35 - 0.65,
     );
-    umbilicalPts[2].set(rovPos.x, rovPos.y + 1.25, rovPos.z - 0.42);
-    umbilicalPts[3].set(rovPos.x, rovPos.y + 0.62, rovPos.z - 0.14);
+    const p2 = umbilicalPts[2].set(rovPos.x, rovPos.y + 1.25, rovPos.z - 0.42);
+    const p3 = umbilicalPts[3].set(rovPos.x, rovPos.y + 0.62, rovPos.z - 0.14);
 
-    const nextGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(umbilicalPts), 24, 0.048, 6, false);
-    if (umbilicalMesh) {
-      umbilicalMesh.geometry.dispose();
-      umbilicalMesh.geometry = nextGeo;
-    } else {
-      umbilicalMesh = new THREE.Mesh(nextGeo, umbilicalMat);
-      cutawayGroup.add(umbilicalMesh);
+    let vOffset = 0;
+    for (let i = 0; i <= UMB_SEGS; i++) {
+      const t = i / UMB_SEGS;
+      const omt = 1 - t;
+      const omt2 = omt * omt;
+      const t2 = t * t;
+
+      // Cubic Bezier position
+      const b0 = omt2 * omt;
+      const b1 = 3 * omt2 * t;
+      const b2 = 3 * omt * t2;
+      const b3 = t2 * t;
+      umbCenter.set(
+        b0 * p0.x + b1 * p1.x + b2 * p2.x + b3 * p3.x,
+        b0 * p0.y + b1 * p1.y + b2 * p2.y + b3 * p3.y,
+        b0 * p0.z + b1 * p1.z + b2 * p2.z + b3 * p3.z,
+      );
+
+      // Cubic Bezier derivative tangent
+      const d0 = 3 * omt2;
+      const d1 = 6 * omt * t;
+      const d2 = 3 * t2;
+      umbTan
+        .set(
+          d0 * (p1.x - p0.x) + d1 * (p2.x - p1.x) + d2 * (p3.x - p2.x),
+          d0 * (p1.y - p0.y) + d1 * (p2.y - p1.y) + d2 * (p3.y - p2.y),
+          d0 * (p1.z - p0.z) + d1 * (p2.z - p1.z) + d2 * (p3.z - p2.z),
+        )
+        .normalize();
+
+      const refAxis = Math.abs(umbTan.y) > 0.94 ? umbAltUp : umbRefUp;
+      umbNorm.crossVectors(umbTan, refAxis).normalize();
+      umbBinorm.crossVectors(umbTan, umbNorm).normalize();
+
+      for (let j = 0; j <= UMB_RADIAL; j++) {
+        const c = umbRingCos[j];
+        const s = umbRingSin[j];
+        const nx = umbNorm.x * c + umbBinorm.x * s;
+        const ny = umbNorm.y * c + umbBinorm.y * s;
+        const nz = umbNorm.z * c + umbBinorm.z * s;
+
+        umbNormals[vOffset] = nx;
+        umbNormals[vOffset + 1] = ny;
+        umbNormals[vOffset + 2] = nz;
+        umbPositions[vOffset] = umbCenter.x + nx * UMB_RADIUS;
+        umbPositions[vOffset + 1] = umbCenter.y + ny * UMB_RADIUS;
+        umbPositions[vOffset + 2] = umbCenter.z + nz * UMB_RADIUS;
+        vOffset += 3;
+      }
     }
+
+    umbPosAttr.needsUpdate = true;
+    umbNormAttr.needsUpdate = true;
   };
 
   // =========================================================================
@@ -1603,6 +1680,10 @@ export function buildMeridianSubseaScene(
     }
   };
 
+  const getFaultWorldPosition = (out: THREE.Vector3): void => {
+    out.copy(faultPos);
+  };
+
   applyState(initialState);
 
   return {
@@ -1616,5 +1697,6 @@ export function buildMeridianSubseaScene(
     updateFrame,
     getOrbitTarget,
     getCameraTargetPos,
+    getFaultWorldPosition,
   };
 }

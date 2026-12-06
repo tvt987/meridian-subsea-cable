@@ -8,32 +8,67 @@ export default defineConfig({
     target: "es2022",
     sourcemap: false,
     chunkSizeWarningLimit: 650,
+    modulePreload: {
+      polyfill: true,
+      resolveDependencies(_filename, deps) {
+        return deps.filter(
+          (dep) =>
+            !dep.includes("ProjectDocsDrawer") &&
+            !dep.includes("workbench-deep") &&
+            !dep.includes("postprocessing"),
+        );
+      },
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules/three")) {
+          const normalized = id.replace(/\\/g, "/");
+          if (normalized.includes("preload-helper")) {
+            return "physics-core";
+          }
+          if (
+            normalized.includes("node_modules/three/examples/jsm/postprocessing") ||
+            normalized.includes("node_modules/three/examples/jsm/shaders")
+          ) {
+            return "postprocessing";
+          }
+          if (normalized.includes("node_modules/three")) {
             return "three";
           }
           if (
-            id.includes("node_modules/react/") ||
-            id.includes("node_modules/react-dom/") ||
-            id.includes("node_modules/scheduler/")
+            normalized.includes("node_modules/react/") ||
+            normalized.includes("node_modules/react-dom/") ||
+            normalized.includes("node_modules/scheduler/")
           ) {
             return "react";
           }
-          if (id.includes("/src/graphics/") || id.includes("\\src\\graphics\\")) {
+          if (
+            normalized.includes("/src/components/ProjectDocsDrawer") ||
+            normalized.includes("/src/docs/")
+          ) {
+            return "ProjectDocsDrawer";
+          }
+          if (normalized.includes("/src/graphics/")) {
             return "graphics-aaa";
           }
           if (
-            id.includes("SubseaWorkbenchDrawer") ||
-            id.includes("GnConcavityChart") ||
-            id.includes("OsnrSawtoothChart") ||
-            id.includes("OtdrTraceChart") ||
-            id.includes("PfeVoltageChart") ||
-            id.includes("RerouteComparisonChart") ||
-            id.includes("OutageSitRepPrintable") ||
-            id.includes("netconfExport") ||
-            id.includes("resilienceEngine")
+            normalized.includes("/src/engine/catalog") ||
+            normalized.includes("/src/engine/opticalBudget") ||
+            normalized.includes("/src/engine/faultReroute") ||
+            normalized.includes("/src/engine/pfePower")
+          ) {
+            return "physics-core";
+          }
+          if (
+            normalized.includes("SubseaWorkbenchDrawer") ||
+            normalized.includes("GnConcavityChart") ||
+            normalized.includes("OsnrSawtoothChart") ||
+            normalized.includes("OtdrTraceChart") ||
+            normalized.includes("PfeVoltageChart") ||
+            normalized.includes("RerouteComparisonChart") ||
+            normalized.includes("OutageSitRepPrintable") ||
+            normalized.includes("netconfExport") ||
+            normalized.includes("resilienceEngine")
           ) {
             return "workbench-deep";
           }

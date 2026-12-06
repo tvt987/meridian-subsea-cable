@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { startTransition, useDeferredValue, useMemo, useState } from "react";
 import { LANDING_HUBS, SUBSEA_CABLES, getCableById } from "../engine/catalog";
 import { generateNetconfExport } from "../engine/netconfExport";
 import { computeLaunchPowerSweep } from "../engine/opticalBudget";
@@ -76,11 +76,22 @@ export default function SubseaWorkbenchDrawer({
   const [embedFaultSwitch, setEmbedFaultSwitch] = useState(true);
   const [copied, setCopied] = useState(false);
 
-  const sweep = useMemo(() => computeLaunchPowerSweep(budgetRequest), [budgetRequest]);
-  const shipEta = useMemo(() => computeCableShipDispatchEta(faultReroute), [faultReroute]);
+  const deferredBudgetRequest = useDeferredValue(budgetRequest);
+  const deferredFaultRequest = useDeferredValue(faultRequest);
+  const deferredFaultReroute = useDeferredValue(faultReroute);
+  const deferredExportFormat = useDeferredValue(exportFormat);
+
+  const sweep = useMemo(
+    () => computeLaunchPowerSweep(deferredBudgetRequest),
+    [deferredBudgetRequest],
+  );
+  const shipEta = useMemo(
+    () => computeCableShipDispatchEta(deferredFaultReroute),
+    [deferredFaultReroute],
+  );
   const scenarios = useMemo(
-    () => buildThreeScenarioResilienceComparator(faultRequest, faultReroute),
-    [faultRequest, faultReroute],
+    () => buildThreeScenarioResilienceComparator(deferredFaultRequest, deferredFaultReroute),
+    [deferredFaultRequest, deferredFaultReroute],
   );
 
   const faultCable = getCableById(faultRequest.faultCableId) ?? SUBSEA_CABLES[4];
@@ -88,21 +99,21 @@ export default function SubseaWorkbenchDrawer({
   const artifact = useMemo(
     () =>
       generateNetconfExport({
-        cableId: budgetRequest.cableId ?? "CABLE-REDSEA-BAB",
-        format: exportFormat,
-        faultCableId: embedFaultSwitch ? faultRequest.faultCableId : null,
-        faultDistanceKm: faultRequest.faultDistanceKm,
-        faultType: faultRequest.faultType,
-        sourceHubId: faultRequest.sourceHubId,
-        targetHubId: faultRequest.targetHubId,
-        repeaterSpacingKm: budgetRequest.repeaterSpacingKm,
-        attenuationDbPerKm: budgetRequest.attenuationDbPerKm,
-        noiseFigureDb: budgetRequest.noiseFigureDb,
-        launchPowerDbm: budgetRequest.launchPowerDbm,
-        fiberPairs: budgetRequest.fiberPairs,
-        bandMode: budgetRequest.bandMode,
+        cableId: deferredBudgetRequest.cableId ?? "CABLE-REDSEA-BAB",
+        format: deferredExportFormat,
+        faultCableId: embedFaultSwitch ? deferredFaultRequest.faultCableId : null,
+        faultDistanceKm: deferredFaultRequest.faultDistanceKm,
+        faultType: deferredFaultRequest.faultType,
+        sourceHubId: deferredFaultRequest.sourceHubId,
+        targetHubId: deferredFaultRequest.targetHubId,
+        repeaterSpacingKm: deferredBudgetRequest.repeaterSpacingKm,
+        attenuationDbPerKm: deferredBudgetRequest.attenuationDbPerKm,
+        noiseFigureDb: deferredBudgetRequest.noiseFigureDb,
+        launchPowerDbm: deferredBudgetRequest.launchPowerDbm,
+        fiberPairs: deferredBudgetRequest.fiberPairs,
+        bandMode: deferredBudgetRequest.bandMode,
       }),
-    [budgetRequest, embedFaultSwitch, exportFormat, faultRequest],
+    [deferredBudgetRequest, embedFaultSwitch, deferredExportFormat, deferredFaultRequest],
   );
 
   const handleCopy = async () => {
@@ -668,7 +679,7 @@ export default function SubseaWorkbenchDrawer({
                     key={fmt}
                     type="button"
                     className={`format-pill${exportFormat === fmt ? " active" : ""}`}
-                    onClick={() => setExportFormat(fmt)}
+                    onClick={() => startTransition(() => setExportFormat(fmt))}
                   >
                     {label}
                   </button>

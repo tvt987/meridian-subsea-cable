@@ -545,13 +545,15 @@ body,
   font-size: 13px;
 }
 
-/* FROSTED HIGH-CONTRAST (>= 7:1) FLOATING HUD BADGES */
+/* HIGH-CONTRAST (>= 7:1) FLOATING HUD BADGES & STAGE TOOLBAR (ZERO BACKDROP-FILTER) */
 .stage-hud-topleft {
   position: absolute;
   top: 12px;
   left: 12px;
+  max-width: calc(100% - 24px);
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 7px;
   pointer-events: none;
   z-index: 8;
@@ -561,9 +563,8 @@ body,
 .hud-interaction-pill {
   padding: 5px 10px;
   border-radius: 6px;
-  background: rgba(6, 16, 29, 0.86);
+  background: rgba(6, 16, 29, 0.9);
   border: 1px solid rgba(110, 182, 212, 0.34);
-
   font-family: "IBM Plex Mono", monospace;
   font-size: 10.5px;
   font-weight: 600;
@@ -574,6 +575,97 @@ body,
 .hud-interaction-pill.armed {
   border-color: rgba(251, 113, 133, 0.65);
   color: #fecdd3;
+}
+
+.stage-toolbar-pills {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.stage-tool-pill,
+.stage-tour-stop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(110, 182, 212, 0.34);
+  background: rgba(6, 16, 29, 0.92);
+  color: #d6ecf7;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 160ms var(--ease-expo), background 160ms var(--ease-expo), color 160ms var(--ease-expo);
+}
+
+.stage-tool-pill:hover:not(:disabled),
+.stage-tour-stop-pill:hover {
+  border-color: var(--accent-cyan);
+  color: #ffffff;
+}
+
+.stage-tool-pill:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.stage-tool-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.stage-tool-pill.sound-on {
+  border-color: rgba(52, 211, 153, 0.68);
+  background: rgba(16, 185, 129, 0.2);
+  color: #d1fae5;
+}
+
+.stage-tool-pill.sound-on .stage-tool-dot {
+  background: var(--accent-emerald);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+}
+
+.stage-tool-pill.tour-on {
+  border-color: rgba(34, 211, 238, 0.72);
+  background: rgba(14, 116, 144, 0.28);
+  color: #ecfeff;
+}
+
+.stage-tool-pill.tour-on .stage-tool-dot {
+  background: var(--accent-cyan);
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.85);
+}
+
+.stage-tour-stop-pill {
+  border-color: rgba(251, 191, 36, 0.56);
+  background: rgba(16, 26, 44, 0.94);
+  color: #fef3c7;
+  max-width: 280px;
+}
+
+.tour-stop-code {
+  color: var(--accent-gold);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.tour-stop-label {
+  font-family: "Outfit", system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stage-hud-legend {
@@ -2129,6 +2221,29 @@ body,
 
   .dock-scrubber {
     width: 100%;
+    max-width: 100%;
+  }
+
+  .stage-hud-topleft {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    max-width: calc(100% - 16px);
+    gap: 4px;
+  }
+
+  .hud-mode-pill,
+  .hud-interaction-pill {
+    padding: 3px 7px;
+    font-size: 9px;
+  }
+
+  .stage-tool-pill,
+  .stage-tour-stop-pill {
+    height: 24px;
+    padding: 0 7px;
+    font-size: 9.5px;
+    gap: 4px;
     max-width: 100%;
   }
 

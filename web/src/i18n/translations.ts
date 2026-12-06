@@ -198,6 +198,12 @@ export interface TranslationBundle {
     missionBarTitle: string;
     autoCycleOn: string;
     autoCycleOff: string;
+    soundOff: string;
+    soundOn: string;
+    soundUnavailable: string;
+    tourStart: string;
+    tourStop: string;
+    tourNextAria: string;
   };
   drawer: {
     opticalTab: string;
@@ -445,6 +451,12 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       missionBarTitle: "ROV MISSION",
       autoCycleOn: "AUTO: ON",
       autoCycleOff: "AUTO: OFF",
+      soundOff: "Sound: OFF",
+      soundOn: "Sound: ON",
+      soundUnavailable: "Sound: N/A",
+      tourStart: "Tour",
+      tourStop: "Stop Tour",
+      tourNextAria: "Advance to next guided tour stop",
     },
     drawer: {
       opticalTab: "Optical",
@@ -690,6 +702,12 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
       missionBarTitle: "NHIỆM VỤ ROV",
       autoCycleOn: "TỰ ĐỘNG: BẬT",
       autoCycleOff: "TỰ ĐỘNG: TẮT",
+      soundOff: "Âm Thanh: TẮT",
+      soundOn: "Âm Thanh: BẬT",
+      soundUnavailable: "Âm Thanh: N/A",
+      tourStart: "Tham Quan",
+      tourStop: "Dừng Tour",
+      tourNextAria: "Chuyển điểm tham quan tiếp theo",
     },
     drawer: {
       opticalTab: "Quang Học",

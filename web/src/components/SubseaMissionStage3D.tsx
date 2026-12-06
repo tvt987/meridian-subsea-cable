@@ -27,6 +27,21 @@ import {
   type SubseaActivityPhaseId,
   type SubseaDirectorState,
 } from "../engine/subseaActivityDirector";
+import {
+  createSubseaAudioFoleyEngine,
+  type SubseaAudioFoleyEngine,
+} from "../engines/subseaAudioFoley";
+import {
+  advanceGuidedTourStop,
+  createEmptyTourCameraTarget,
+  createInitialGuidedTourState,
+  evaluateGuidedTourCamera,
+  getGuidedTourStop,
+  stepGuidedTour,
+  stopGuidedTour,
+  toggleGuidedTour,
+  type SubseaGuidedTourState,
+} from "../engines/subseaGuidedTour";
 import type {
   CameraPreset,
   FaultRerouteResponse,
@@ -50,9 +65,11 @@ export interface SubseaMissionStage3DProps {
   autoOrbit: boolean;
   cameraResetToken: number;
   interactionMode: "inspect" | "inject-cut";
+  docsOpen?: boolean;
   locale?: Locale;
   onPickCable: (cableId: string) => void;
   onPickAssetInfo?: (meta: PickableHitMetadata) => void;
+  onCameraPresetChange?: (preset: CameraPreset) => void;
   t: TranslationBundle;
 }
 
@@ -82,9 +99,11 @@ export default function SubseaMissionStage3D({
   autoOrbit,
   cameraResetToken,
   interactionMode,
+  docsOpen = false,
   locale = "en",
   onPickCable,
   onPickAssetInfo,
+  onCameraPresetChange,
   t,
 }: SubseaMissionStage3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -93,9 +112,23 @@ export default function SubseaMissionStage3D({
   const [calloutPins, setCalloutPins] = useState<ProjectedCalloutPin[]>([]);
   const [activePhase, setActivePhase] = useState<SubseaActivityPhaseId>("ROV_DIVE");
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
+  const [soundSupported, setSoundSupported] = useState<boolean>(true);
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopIndex, setTourStopIndex] = useState<number>(0);
 
   const directorRef = useRef<SubseaDirectorState>(createInitialSubseaDirectorState("ROV_DIVE", true));
   const poseRef = useRef(createEmptyChoreographyPose());
+  const foleyRef = useRef<SubseaAudioFoleyEngine | null>(null);
+  const tourRef = useRef<SubseaGuidedTourState>(createInitialGuidedTourState(false));
+  const tourTargetRef = useRef(createEmptyTourCameraTarget());
+  const tourSyncedPresetRef = useRef<CameraPreset | null>(null);
+  const lastResetTokenRef = useRef<number>(cameraResetToken);
+  const prevFaultRef = useRef({
+    active: faultActive,
+    cableId: faultReroute.otdr.faultCableId,
+    distKm: faultReroute.otdr.faultDistanceKm,
+  });
 
   const latestStateRef = useRef<SubseaStageSyncState>({
     selectedCableId,
@@ -116,37 +149,110 @@ export default function SubseaMissionStage3D({
   const interactionModeRef = useRef(interactionMode);
   const onPickCableRef = useRef(onPickCable);
   const onPickAssetInfoRef = useRef(onPickAssetInfo);
+  const onCameraPresetChangeRef = useRef(onCameraPresetChange);
   const hoveredIdRef = useRef<string | null>(null);
 
   const builtSceneRef = useRef<BuiltSubseaScene | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
 
-  const handleSelectMissionPhase = useCallback((phaseId: SubseaActivityPhaseId) => {
-    const nextDir = selectSubseaPhase(directorRef.current, phaseId);
-    directorRef.current = nextDir;
-    setActivePhase(nextDir.activePhase);
-    setAutoCycle(nextDir.autoCycle);
-
-    const nextState: SubseaStageSyncState = {
-      ...latestStateRef.current,
-      activityPhase: nextDir.activePhase,
-    };
-    latestStateRef.current = nextState;
-
-    const built = builtSceneRef.current;
-    const runtime = runtimeRef.current;
-    if (built && runtime) {
-      built.applyState(nextState);
-      runtime.invalidateShadows();
-      runtime.renderSingleFrame(0.016);
+  const triggerPhaseFoleyCue = useCallback((phaseId: SubseaActivityPhaseId) => {
+    const foley = foleyRef.current;
+    if (!foley || !foley.isEnabled()) return;
+    if (phaseId === "OTDR_PING") {
+      foley.triggerOtdrPing("sweep");
+    } else if (phaseId === "LINK_LIVE") {
+      foley.triggerOtdrPing("restored");
+    } else if (phaseId === "CABLE_SPLICE") {
+      foley.triggerSpliceSpark();
     }
   }, []);
+
+  const syncTourStopToScene = useCallback(
+    (stopIndex: number) => {
+      const stop = getGuidedTourStop(stopIndex);
+      tourSyncedPresetRef.current = stop.cameraPreset;
+      onCameraPresetChangeRef.current?.(stop.cameraPreset);
+
+      const nextDir = selectSubseaPhase(directorRef.current, stop.recommendedPhase);
+      directorRef.current = nextDir;
+      setActivePhase(nextDir.activePhase);
+      setAutoCycle(false);
+
+      const nextState: SubseaStageSyncState = {
+        ...latestStateRef.current,
+        cameraPreset: stop.cameraPreset,
+        activityPhase: nextDir.activePhase,
+      };
+      latestStateRef.current = nextState;
+
+      const built = builtSceneRef.current;
+      const runtime = runtimeRef.current;
+      if (built && runtime) {
+        built.applyState(nextState);
+        runtime.invalidateShadows();
+      }
+      triggerPhaseFoleyCue(stop.recommendedPhase);
+    },
+    [triggerPhaseFoleyCue],
+  );
+
+  const handleSelectMissionPhase = useCallback(
+    (phaseId: SubseaActivityPhaseId) => {
+      const nextDir = selectSubseaPhase(directorRef.current, phaseId);
+      directorRef.current = nextDir;
+      setActivePhase(nextDir.activePhase);
+      setAutoCycle(nextDir.autoCycle);
+
+      const nextState: SubseaStageSyncState = {
+        ...latestStateRef.current,
+        activityPhase: nextDir.activePhase,
+      };
+      latestStateRef.current = nextState;
+
+      const built = builtSceneRef.current;
+      const runtime = runtimeRef.current;
+      if (built && runtime) {
+        built.applyState(nextState);
+        runtime.invalidateShadows();
+        runtime.renderSingleFrame(0.016);
+      }
+      triggerPhaseFoleyCue(phaseId);
+    },
+    [triggerPhaseFoleyCue],
+  );
 
   const handleToggleAutoCycle = useCallback(() => {
     const nextDir = toggleSubseaAutoCycle(directorRef.current);
     directorRef.current = nextDir;
     setAutoCycle(nextDir.autoCycle);
   }, []);
+
+  const handleToggleSound = useCallback(() => {
+    const foley = foleyRef.current;
+    if (!foley) return;
+    const next = foley.toggle();
+    setSoundEnabled(next);
+  }, []);
+
+  const handleToggleTour = useCallback(() => {
+    const next = toggleGuidedTour(tourRef.current);
+    tourRef.current = next;
+    setTourActive(next.active);
+    setTourStopIndex(next.stopIndex);
+    if (next.active) {
+      syncTourStopToScene(next.stopIndex);
+    } else {
+      tourSyncedPresetRef.current = null;
+    }
+  }, [syncTourStopToScene]);
+
+  const handleNextTourStop = useCallback(() => {
+    const next = advanceGuidedTourStop(tourRef.current);
+    tourRef.current = next;
+    setTourActive(true);
+    setTourStopIndex(next.stopIndex);
+    syncTourStopToScene(next.stopIndex);
+  }, [syncTourStopToScene]);
 
   // Spherical orbit rig state (zero-allocation damped camera controller)
   const orbitStateRef = useRef({
@@ -169,10 +275,55 @@ export default function SubseaMissionStage3D({
     interactionModeRef.current = interactionMode;
     onPickCableRef.current = onPickCable;
     onPickAssetInfoRef.current = onPickAssetInfo;
-  }, [interactionMode, onPickCable, onPickAssetInfo]);
+    onCameraPresetChangeRef.current = onCameraPresetChange;
+  }, [interactionMode, onPickCable, onPickAssetInfo, onCameraPresetChange]);
+
+  // Opt-in procedural Web Audio Foley lifecycle (muted by default, auto-silenced on Docs/hidden/unmount)
+  useEffect(() => {
+    const engine = createSubseaAudioFoleyEngine();
+    foleyRef.current = engine;
+    setSoundSupported(engine.isSupported());
+    return () => {
+      engine.dispose();
+      foleyRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    foleyRef.current?.setPaused(docsOpen);
+  }, [docsOpen]);
+
+  // Trigger crisp OTDR laser pulse pings on fault localization, distance sweep, & link restoration
+  useEffect(() => {
+    const prev = prevFaultRef.current;
+    const curCable = faultReroute.otdr.faultCableId;
+    const curDist = faultReroute.otdr.faultDistanceKm;
+    const foley = foleyRef.current;
+
+    if (foley && foley.isEnabled()) {
+      if (!prev.active && faultActive) {
+        foley.triggerOtdrPing("fault");
+      } else if (prev.active && !faultActive) {
+        foley.triggerOtdrPing("restored");
+      } else if (faultActive && prev.cableId !== curCable) {
+        foley.triggerOtdrPing("fault");
+      } else if (faultActive && Math.abs(prev.distKm - curDist) >= 1) {
+        foley.triggerOtdrPing("sweep");
+      }
+    }
+
+    prevFaultRef.current = { active: faultActive, cableId: curCable, distKm: curDist };
+  }, [faultActive, faultReroute.otdr.faultCableId, faultReroute.otdr.faultDistanceKm]);
 
   // Apply reactive prop changes into the live mounted 3D scene (dirty-checked outside rAF)
   useEffect(() => {
+    const prevState = latestStateRef.current;
+    const shadowDirty =
+      prevState.cameraPreset !== cameraPreset ||
+      prevState.lightingPreset !== lightingPreset ||
+      prevState.repairProgress !== repairProgress ||
+      prevState.faultActive !== faultActive;
+
     const nextState: SubseaStageSyncState = {
       selectedCableId,
       selectedBudget,
@@ -194,7 +345,9 @@ export default function SubseaMissionStage3D({
     const runtime = runtimeRef.current;
     if (built && runtime) {
       built.applyState(nextState);
-      runtime.invalidateShadows();
+      if (shadowDirty) {
+        runtime.invalidateShadows();
+      }
     }
   }, [
     selectedCableId,
@@ -216,6 +369,20 @@ export default function SubseaMissionStage3D({
     hoveredIdRef.current = null;
     setHoveredMeta(null);
     setCalloutPins([]);
+
+    const manualReset = cameraResetToken !== lastResetTokenRef.current;
+    lastResetTokenRef.current = cameraResetToken;
+
+    if (tourRef.current.active && !manualReset && tourSyncedPresetRef.current === cameraPreset) {
+      return;
+    }
+
+    if (tourRef.current.active) {
+      tourRef.current = stopGuidedTour(tourRef.current);
+      tourSyncedPresetRef.current = null;
+      setTourActive(false);
+    }
+
     const built = builtSceneRef.current;
     if (!built) return;
     const desiredLook = new THREE.Vector3();
@@ -254,7 +421,7 @@ export default function SubseaMissionStage3D({
         hasRaycast: true,
         enablePostBloomOnHighGpu: false,
         swiftshaderMinFrameIntervalMs: 95,
-        swiftshaderMaxDpr: 0.9,
+        swiftshaderMaxDpr: 0.8,
       });
     } catch {
       setWebglReady(false);
@@ -353,6 +520,11 @@ export default function SubseaMissionStage3D({
         orb.lastX = ev.clientX;
         orb.lastY = ev.clientY;
         orb.movedPx += Math.hypot(dx, dy);
+        if (orb.movedPx > 6 && tourRef.current.active) {
+          tourRef.current = stopGuidedTour(tourRef.current);
+          tourSyncedPresetRef.current = null;
+          setTourActive(false);
+        }
         orb.targetYaw -= dx * 0.0068;
         orb.targetPitch = Math.max(0.08, Math.min(1.28, orb.targetPitch + dy * 0.0056));
         return;
@@ -405,21 +577,49 @@ export default function SubseaMissionStage3D({
     canvas.addEventListener("pointercancel", onPointerUp);
     canvas.addEventListener("wheel", onWheel, { passive: false });
 
+    // Pre-allocated zero-allocation scratch for Guided Tour & Web Audio foley telemetry
+    const faultAnchorVec = new THREE.Vector3();
+    const faultAnchorTuple: [number, number, number] = [0, 0, 0];
+    let lastFoleyUpdateMs = 0;
+
     // Start unified Wave 11 StudioStageRuntime loop (clamped dt <= 0.05s, zero-alloc scratch pool)
     runtime.start((rawDt, elapsedSec, scratch) => {
       const state = latestStateRef.current;
       const dt = reducedMotion ? rawDt * 0.25 : rawDt;
 
-      // Gentle auto-orbit in cutaway/global when enabled and user is not dragging
-      if (state.autoOrbit && !orb.dragging && !reducedMotion && state.cameraPreset === "CUTAWAY") {
+      // Wave 19D: 4-Stop Guided Cinematic Camera Tour (zero-allocation smoothstep glide)
+      if (tourRef.current.active && !orb.dragging) {
+        const prevStopIdx = tourRef.current.stopIndex;
+        const nextTour = stepGuidedTour(tourRef.current, dt);
+        tourRef.current = nextTour;
+
+        if (nextTour.stopIndex !== prevStopIdx) {
+          setTourStopIndex(nextTour.stopIndex);
+          syncTourStopToScene(nextTour.stopIndex);
+        }
+
+        built.getFaultWorldPosition(faultAnchorVec);
+        faultAnchorTuple[0] = faultAnchorVec.x;
+        faultAnchorTuple[1] = faultAnchorVec.y;
+        faultAnchorTuple[2] = faultAnchorVec.z;
+
+        const target = evaluateGuidedTourCamera(nextTour, faultAnchorTuple, tourTargetRef.current);
+        orb.targetLookAt.set(target.lookAtX, target.lookAtY, target.lookAtZ);
+        orb.targetYaw = target.yaw;
+        orb.targetPitch = target.pitch;
+        orb.targetRadius = target.radius;
+      } else if (state.autoOrbit && !orb.dragging && !reducedMotion && state.cameraPreset === "CUTAWAY") {
+        // Gentle auto-orbit in cutaway/global when enabled and user is not dragging
         orb.targetYaw += dt * 0.052;
       }
 
       // Frame-rate independent exponential camera damping (1 - exp(-k * dt))
-      orb.yaw = dampValue(orb.yaw, orb.targetYaw, 6.2, dt);
-      orb.pitch = dampValue(orb.pitch, orb.targetPitch, 6.2, dt);
-      orb.radius = dampValue(orb.radius, orb.targetRadius, 6.2, dt);
-      dampVector3(orb.lookAt, orb.targetLookAt, 5.8, dt);
+      const dampRate = tourRef.current.active ? 4.2 : 6.2;
+      const lookDampRate = tourRef.current.active ? 4.0 : 5.8;
+      orb.yaw = dampValue(orb.yaw, orb.targetYaw, dampRate, dt);
+      orb.pitch = dampValue(orb.pitch, orb.targetPitch, dampRate, dt);
+      orb.radius = dampValue(orb.radius, orb.targetRadius, dampRate, dt);
+      dampVector3(orb.lookAt, orb.targetLookAt, lookDampRate, dt);
 
       const cosP = Math.cos(orb.pitch);
       camera.position.set(
@@ -441,13 +641,26 @@ export default function SubseaMissionStage3D({
         latestStateRef.current = synced;
         built.applyState(synced);
         setActivePhase(nextDir.activePhase);
+        triggerPhaseFoleyCue(nextDir.activePhase);
       }
 
       const pose = evaluateSubseaChoreography(nextDir, elapsedSec, poseRef.current);
       built.updateFrame(dt, elapsedSec, latestStateRef.current, scratch, pose);
 
-      // Update hover-only callout pin projection at <= 15Hz (only when hovering -> zero label soup!)
       const now = performance.now();
+      const foley = foleyRef.current;
+      if (foley && foley.isEnabled() && now - lastFoleyUpdateMs > 100) {
+        lastFoleyUpdateMs = now;
+        foley.updateTelemetry({
+          phase: pose.phase,
+          cameraPreset: latestStateRef.current.cameraPreset,
+          rovDepthFraction: pose.rovDepthFraction,
+          thrusterRpm: pose.thrusterRpmRadPerSec,
+          faultActive: latestStateRef.current.faultActive,
+        });
+      }
+
+      // Update hover-only callout pin projection at <= 15Hz (only when hovering -> zero label soup!)
       if (hoveredIdRef.current && now - lastPinUpdateMs > 66 && state.cameraPreset !== "GLOBAL") {
         lastPinUpdateMs = now;
         const rect = container.getBoundingClientRect();
@@ -490,10 +703,11 @@ export default function SubseaMissionStage3D({
   }
 
   const activePhaseMeta = getSubseaPhaseMeta(activePhase);
+  const activeTourStop = getGuidedTourStop(tourStopIndex);
 
   return (
     <div className="stage-viewport-wrap" ref={containerRef} data-testid="subsea-3d-stage">
-      {/* Compact top-left live scene badge (frosted >= 7:1 contrast, never blocks canvas center) */}
+      {/* Compact top-left live scene badge + Sound & Guided Tour toolbar (zero backdrop-filter, >= 7:1 contrast) */}
       <div className="stage-hud-topleft" aria-live="polite">
         <span className="hud-mode-pill">
           {cameraPreset === "CUTAWAY" && t.stage.camCutawayBadge}
@@ -504,6 +718,52 @@ export default function SubseaMissionStage3D({
         <span className={`hud-interaction-pill ${interactionMode === "inject-cut" ? "armed" : ""}`}>
           {interactionMode === "inject-cut" ? t.stage.modeInjectArmed : t.stage.modeInspect}
         </span>
+
+        <div className="stage-toolbar-pills" role="group" aria-label="Stage audio and guided tour">
+          <button
+            type="button"
+            data-testid="stage-sound-toggle"
+            className={`stage-tool-pill${soundEnabled ? " active sound-on" : ""}`}
+            aria-pressed={soundEnabled}
+            disabled={!soundSupported}
+            onClick={handleToggleSound}
+          >
+            <i className="stage-tool-dot" />
+            <span>
+              {!soundSupported
+                ? t.stage.soundUnavailable
+                : soundEnabled
+                  ? t.stage.soundOn
+                  : t.stage.soundOff}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="stage-tour-toggle"
+            className={`stage-tool-pill${tourActive ? " active tour-on" : ""}`}
+            aria-pressed={tourActive}
+            onClick={handleToggleTour}
+          >
+            <i className="stage-tool-dot" />
+            <span>{tourActive ? t.stage.tourStop : t.stage.tourStart}</span>
+          </button>
+
+          {tourActive && (
+            <button
+              type="button"
+              data-testid="stage-tour-stop-pill"
+              className="stage-tour-stop-pill"
+              aria-label={t.stage.tourNextAria}
+              onClick={handleNextTourStop}
+            >
+              <span className="tour-stop-code mono">{activeTourStop.code}</span>
+              <span className="tour-stop-label">
+                {locale === "vi" ? activeTourStop.labelVi : activeTourStop.labelEn}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Compact bottom-left optical legend */}
