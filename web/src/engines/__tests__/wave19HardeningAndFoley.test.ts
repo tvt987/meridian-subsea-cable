@@ -195,9 +195,9 @@ describe("Wave 19A+D Bundle/Preload Hygiene & Zero-Lag Hardening", () => {
 });
 
 describe("Wave 19D 4-Stop Guided Cinematic Camera Tour Kinematics", () => {
-  it("defines 4 ordered bilingual subsea landmarks with distinct presets and zero emojis", () => {
+  it("defines 4 ordered bilingual subsea landmarks with distinct presets, zero emojis, and zero pilot pod copy", () => {
     expect(SUBSEA_TOUR_STOPS.map((s) => s.id)).toEqual([
-      "SHIP_DECK_PILOT",
+      "SHIP_DECK_AUV",
       "TRITON_ROV_SPLICE",
       "BAB_EL_MANDEB_REPEATER",
       "GLOBAL_TRUNK_CORRIDOR",
@@ -215,7 +215,13 @@ describe("Wave 19D 4-Stop Guided Cinematic Camera Tour Kinematics", () => {
       expect(stop.labelVi).not.toBe(stop.labelEn);
       expect(EMOJI_REGEX.test(stop.labelEn)).toBe(false);
       expect(EMOJI_REGEX.test(stop.labelVi)).toBe(false);
+      expect(stop.labelEn.toLowerCase()).not.toContain("pilot");
+      expect(stop.captionEn.toLowerCase()).not.toContain("pilot");
+      expect(stop.labelVi.toLowerCase()).not.toContain("phi công");
     }
+
+    expect(SUBSEA_TOUR_STOPS[0].labelEn).toContain("CS Rene Descartes");
+    expect(SUBSEA_TOUR_STOPS[0].labelEn).toContain("AUV");
   });
 
   it("clamps large frame dt, steps smoothly across all 4 stops, and increments completedLoops on wrap", () => {

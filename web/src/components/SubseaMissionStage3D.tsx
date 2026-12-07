@@ -556,6 +556,8 @@ export default function SubseaMissionStage3D({
         onPickAssetInfoRef.current?.(meta);
         if (meta.pickType === "cable") {
           onPickCableRef.current(meta.pickId);
+        } else if (meta.pickType === "auv") {
+          onPickCableRef.current("CABLE-IO-TRUNK");
         } else if (meta.pickType === "repeater" || meta.pickType === "rov" || meta.pickType === "ship") {
           onPickCableRef.current("CABLE-REDSEA-BAB");
         }

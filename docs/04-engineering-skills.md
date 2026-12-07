@@ -35,7 +35,7 @@
 ## 3. Đồ Họa 3D Thời Gian Thực, GLSL Shaders & Tối Ưu Hiệu Năng / 3D Graphics & Performance Engineering
 
 - **Lập Trình Shader WebGL2 GLSL Thủ Công:** Tự viết 5 hệ shader chuyên sâu (quét Sonar 128 tia trên `DataTexture` tiền nướng `512x512`, mặt nước Fresnel sóng Gerstner kèm vệt rẽ nước tàu, cột nước đại dương, chùm đèn/dòng photon thể tích và bầu khí quyển tán xạ Rayleigh).
-- **Dựng Hình Thủ Tục & Vật Liệu PBR (Procedural Geometry & PBR Foundry):** Xây dựng toàn bộ mô hình 3D bằng toán học (không phụ thuộc file `.glb` nặng): tàu `CS Rene Descartes` (`ExtrudeGeometry`), bộ lặp EDFA (`LatheGeometry`), cáp ôm đáy biển (`TubeGeometry` trên `CatmullRomCurve3`), nhân vật **ROV Pilot Officer** và robot **`Triton ROV-07`** với hệ khớp phân cấp nhiều bậc tự do, bộ PBR kim loại/đá bazan sinh thủ tục và IBL `ObsidianLabPMREM`.
+- **Dựng Hình Thủ Tục & Vật Liệu PBR (Procedural Geometry & PBR Foundry):** Xây dựng toàn bộ mô hình 3D bằng toán học (không phụ thuộc file `.glb` nặng): tàu `CS Rene Descartes` có cần trục chữ A và tời thủy lực (`ExtrudeGeometry`), bộ lặp EDFA & drone ngư lôi **`AUV-Meridian-04`** (`LatheGeometry`), cáp ôm đáy biển (`TubeGeometry` trên `CatmullRomCurve3`), robot hai tay máy **`Triton ROV-07`** kèm dòng xoáy tạo bọt, cá đuối manta đại dương và sứa phát quang sinh học, cùng bộ PBR kim loại/đá bazan sinh thủ tục và IBL `ObsidianLabPMREM`.
 - **Kỹ Thuật Hiệu Năng 60 FPS & Anti-Lag Chuyên Sâu:**
   * Định mức **`0 PointLights`** triệt tiêu chi phí chiếu sáng đa nguồn trên fragment shader.
   * Gộp draw calls bằng `THREE.InstancedMesh` cho gói quang, đàn cá phát quang, xung quỹ đạo và tuyết biển.

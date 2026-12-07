@@ -2,15 +2,16 @@ import * as THREE from 'three';
 import type { SubseaChoreographyPose } from '../engine/subseaActivityDirector';
 import { createVolumetricFieldMaterial, updateVolumetricFieldUniforms } from './glslShaderLibrary';
 import type { DisposableRegistry } from './proceduralPbrFoundry';
-import { WATER_SURFACE_Y } from './subseaShaders';
+import { sampleBathymetryWorldY, WATER_SURFACE_Y } from './subseaShaders';
 import type { StageScratchPool } from './studioStageRuntime';
 
 export interface LivingSubseaActorsRig {
   readonly rootGroup: THREE.Group;
-  readonly controlPodGroup: THREE.Group;
   readonly rovGroup: THREE.Group;
+  readonly auvGroup: THREE.Group;
+  readonly mantaGroup: THREE.Group;
   readonly spliceTargetGroup: THREE.Group;
-  readonly controlPodAnchorWorld: THREE.Vector3;
+  readonly auvAnchorWorld: THREE.Vector3;
   readonly update: (
     dt: number,
     elapsedSec: number,
@@ -33,81 +34,6 @@ export interface LivingSubseaSharedMaterials {
   readonly marineOrangeMat: THREE.MeshStandardMaterial;
   readonly superWhiteMat: THREE.MeshStandardMaterial;
   readonly rovYellowMat: THREE.MeshStandardMaterial;
-}
-
-// ---------------------------------------------------------------------------
-// Procedural CanvasTexture for Twin Illuminated ROV Telemetry Holo-Screens
-// ---------------------------------------------------------------------------
-
-function createRovConsoleScreenTexture(registry: DisposableRegistry): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 160;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    // Deep oceanic console background
-    ctx.fillStyle = '#031222';
-    ctx.fillRect(0, 0, 256, 160);
-
-    // Subtle sonar grid
-    ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
-    ctx.lineWidth = 1;
-    for (let x = 16; x < 256; x += 24) {
-      ctx.beginPath();
-      ctx.moveTo(x, 12);
-      ctx.lineTo(x, 148);
-      ctx.stroke();
-    }
-    for (let y = 20; y < 150; y += 22) {
-      ctx.beginPath();
-      ctx.moveTo(10, y);
-      ctx.lineTo(246, y);
-      ctx.stroke();
-    }
-
-    // Header bar
-    ctx.fillStyle = 'rgba(14, 116, 144, 0.45)';
-    ctx.fillRect(8, 8, 240, 24);
-    ctx.fillStyle = '#67e8f9';
-    ctx.font = 'bold 13px monospace';
-    ctx.fillText('TRITON ROV-07 // TELEMETRY', 14, 24);
-
-    // OTDR optical trace waveform
-    ctx.strokeStyle = '#34d399';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(14, 62);
-    ctx.lineTo(74, 72);
-    ctx.lineTo(94, 48);
-    ctx.lineTo(118, 78);
-    ctx.lineTo(176, 86);
-    ctx.lineTo(240, 94);
-    ctx.stroke();
-
-    // Bathymetry profile curve
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(14, 126);
-    ctx.quadraticCurveTo(85, 102, 134, 132);
-    ctx.quadraticCurveTo(188, 144, 242, 114);
-    ctx.stroke();
-
-    // Bottom status metrics
-    ctx.fillStyle = '#a7f3d0';
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('LOSS 0.18 dB/km   DEPTH 2420m', 14, 150);
-
-    // Border frame
-    ctx.strokeStyle = '#22d3ee';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(4, 4, 248, 152);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return registry.track(tex);
 }
 
 // ---------------------------------------------------------------------------
@@ -140,596 +66,31 @@ function createAbyssalFishGeometry(): THREE.BufferGeometry {
 }
 
 // ---------------------------------------------------------------------------
-// Sculpted 3D ROV Pilot Officer & Open-Cutaway Surface Vessel Control Pod
-// ---------------------------------------------------------------------------
-
-interface PilotPodRig {
-  readonly group: THREE.Group;
-  readonly torsoPivot: THREE.Group;
-  readonly headPivot: THREE.Group;
-  readonly leftArmPivot: THREE.Group;
-  readonly rightArmPivot: THREE.Group;
-  readonly leftStickPivot: THREE.Group;
-  readonly rightStickPivot: THREE.Group;
-  readonly clearanceHaloMat: THREE.MeshBasicMaterial;
-  readonly consoleGlowMat: THREE.MeshBasicMaterial;
-  readonly beaconMat: THREE.MeshBasicMaterial;
-  readonly satcomLocalPos: THREE.Vector3;
-}
-
-function buildPilotControlPod(
-  shared: LivingSubseaSharedMaterials,
-  registry: DisposableRegistry,
-): PilotPodRig {
-  const pod = new THREE.Group();
-  pod.name = 'subsea-rov-control-pod';
-
-  // Dedicated expressive pilot & pod materials (ZERO PointLights!)
-  const navyJacketMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#152f59',
-      roughness: 0.52,
-      metalness: 0.08,
-      emissive: new THREE.Color('#0a1933'),
-      emissiveIntensity: 0.18,
-    }),
-  );
-  const highVisOrangeMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#f97316',
-      roughness: 0.36,
-      metalness: 0.12,
-      emissive: new THREE.Color('#c2410c'),
-      emissiveIntensity: 0.28,
-    }),
-  );
-  const reflectiveStripeMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#f1f5f9',
-      roughness: 0.22,
-      metalness: 0.5,
-      emissive: new THREE.Color('#cbd5e1'),
-      emissiveIntensity: 0.32,
-    }),
-  );
-  const skinMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#f5c7a1',
-      roughness: 0.52,
-      metalness: 0.02,
-      emissive: new THREE.Color('#4a2410'),
-      emissiveIntensity: 0.15,
-    }),
-  );
-  const noseSkinMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#ebb58a',
-      roughness: 0.54,
-      metalness: 0.02,
-      emissive: new THREE.Color('#42200e'),
-      emissiveIntensity: 0.14,
-    }),
-  );
-  const cheekMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#ee9f86',
-      roughness: 0.6,
-      metalness: 0.0,
-      emissive: new THREE.Color('#4a1c12'),
-      emissiveIntensity: 0.12,
-    }),
-  );
-  const hairMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#1f1714',
-      roughness: 0.64,
-      metalness: 0.08,
-    }),
-  );
-  const scleraMat = registry.track(new THREE.MeshBasicMaterial({ color: '#f8fafc' }));
-  const irisMat = registry.track(new THREE.MeshBasicMaterial({ color: '#1b2b48' }));
-  const pupilMat = registry.track(new THREE.MeshBasicMaterial({ color: '#090d16' }));
-  const catchlightMat = registry.track(new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-  const smileMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#c9534c',
-      roughness: 0.42,
-      metalness: 0.0,
-      emissive: new THREE.Color('#7f2222'),
-      emissiveIntensity: 0.25,
-    }),
-  );
-  const headsetMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      roughness: 0.36,
-      metalness: 0.62,
-    }),
-  );
-  const headsetLedMat = registry.track(new THREE.MeshBasicMaterial({ color: '#22d3ee' }));
-  const trousersMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#0f1f38',
-      roughness: 0.65,
-      metalness: 0.05,
-    }),
-  );
-  const consoleGlowMat = registry.track(
-    new THREE.MeshBasicMaterial({
-      color: '#22d3ee',
-      transparent: true,
-      opacity: 0.92,
-    }),
-  );
-  const clearanceHaloMat = registry.track(
-    new THREE.MeshBasicMaterial({
-      color: '#22d3ee',
-      transparent: true,
-      opacity: 0.45,
-      side: THREE.DoubleSide,
-    }),
-  );
-  const beaconMat = registry.track(new THREE.MeshBasicMaterial({ color: '#34d399' }));
-  const screenTex = createRovConsoleScreenTexture(registry);
-  const screenMat = registry.track(
-    new THREE.MeshBasicMaterial({
-      map: screenTex,
-      transparent: true,
-      opacity: 0.94,
-    }),
-  );
-  const canopyTintMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: '#164e63',
-      emissive: new THREE.Color('#0891b2'),
-      emissiveIntensity: 0.22,
-      roughness: 0.14,
-      metalness: 0.35,
-      transparent: true,
-      opacity: 0.26,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }),
-  );
-
-  // 1. Twin Marine-Orange Catamaran Pontoons & Brushed Titanium Deck
-  const pontoonGeo = registry.track(new THREE.CylinderGeometry(0.28, 0.28, 3.0, 12));
-  pontoonGeo.rotateX(Math.PI / 2);
-  const bowConeGeo = registry.track(new THREE.ConeGeometry(0.28, 0.62, 12));
-  bowConeGeo.rotateX(Math.PI / 2);
-  for (const side of [-1, 1]) {
-    const pMesh = new THREE.Mesh(pontoonGeo, shared.marineOrangeMat);
-    pMesh.position.set(side * 1.48, 0.08, 0);
-    pMesh.castShadow = true;
-    const bow = new THREE.Mesh(bowConeGeo, shared.marineOrangeMat);
-    bow.position.set(side * 1.48, 0.08, 1.81);
-    pod.add(pMesh, bow);
-  }
-
-  const deckGeo = registry.track(new THREE.BoxGeometry(3.45, 0.24, 3.05));
-  const deck = new THREE.Mesh(deckGeo, shared.obsidianMat);
-  deck.position.set(0, 0.26, 0);
-  deck.castShadow = true;
-  deck.receiveShadow = true;
-  pod.add(deck);
-
-  // Machined titanium deck trim collar + glowing clearance halo ring around pod base
-  const deckHaloGeo = registry.track(new THREE.TorusGeometry(1.92, 0.055, 8, 36));
-  deckHaloGeo.rotateX(Math.PI / 2);
-  const deckHalo = new THREE.Mesh(deckHaloGeo, clearanceHaloMat);
-  deckHalo.position.set(0, 0.41, 0.02);
-  pod.add(deckHalo);
-
-  // 2. Open-Cutaway Rear Titanium Bridge Arch + Overhead Canopy Visor (100% OPEN FRONT!)
-  const pillarGeo = registry.track(new THREE.CylinderGeometry(0.085, 0.105, 3.15, 10));
-  for (const side of [-1, 1]) {
-    const pillar = new THREE.Mesh(pillarGeo, shared.titaniumMat);
-    pillar.position.set(side * 1.52, 1.92, -1.16);
-    pillar.rotation.x = 0.08;
-    pillar.castShadow = true;
-    pod.add(pillar);
-
-    // Low side guard rail (well below waist/arms)
-    const railGeo = registry.track(new THREE.BoxGeometry(0.06, 0.07, 2.5));
-    const rail = new THREE.Mesh(railGeo, shared.titaniumMat);
-    rail.position.set(side * 1.62, 0.88, 0.05);
-    pod.add(rail);
-  }
-
-  // Rear curved tinted acrylic bulkhead behind pilot (NEVER in front of pilot!)
-  const rearGlassGeo = registry.track(
-    new THREE.CylinderGeometry(1.66, 1.66, 2.75, 18, 1, true, Math.PI * 0.72, Math.PI * 0.56),
-  );
-  const rearGlass = new THREE.Mesh(rearGlassGeo, canopyTintMat);
-  rearGlass.position.set(0, 1.82, 0.24);
-  pod.add(rearGlass);
-
-  // Sleek roof visor arching HIGH above pilot's head (y = 3.55)
-  const roofGeo = registry.track(new THREE.BoxGeometry(3.38, 0.14, 1.78));
-  const roof = new THREE.Mesh(roofGeo, shared.superWhiteMat);
-  roof.position.set(0, 3.48, -0.58);
-  roof.castShadow = true;
-  pod.add(roof);
-
-  // Overhead clearance light bar along front edge of roof visor
-  const roofHaloGeo = registry.track(new THREE.BoxGeometry(3.16, 0.07, 0.09));
-  const roofHalo = new THREE.Mesh(roofHaloGeo, clearanceHaloMat);
-  roofHalo.position.set(0, 3.44, 0.34);
-  pod.add(roofHalo);
-
-  // Roof SATCOM dome & status mast beacon
-  const satDomeGeo = registry.track(new THREE.SphereGeometry(0.26, 14, 10));
-  const satDome = new THREE.Mesh(satDomeGeo, shared.superWhiteMat);
-  satDome.position.set(-0.92, 3.74, -0.78);
-  const mastGeo = registry.track(new THREE.CylinderGeometry(0.035, 0.055, 0.78, 8));
-  const mast = new THREE.Mesh(mastGeo, shared.titaniumMat);
-  mast.position.set(0.95, 3.92, -0.78);
-  const beaconGeo = registry.track(new THREE.SphereGeometry(0.095, 10, 8));
-  const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-  beacon.position.set(0.95, 4.35, -0.78);
-  pod.add(satDome, mast, beacon);
-
-  // 3. Captain's Marine Helm Seat (behind pilot)
-  const seatBaseGeo = registry.track(new THREE.CylinderGeometry(0.24, 0.34, 0.54, 12));
-  const seatBase = new THREE.Mesh(seatBaseGeo, shared.titaniumMat);
-  seatBase.position.set(0, 0.64, -0.22);
-  const seatCushionGeo = registry.track(new THREE.BoxGeometry(0.92, 0.16, 0.78));
-  const seatCushion = new THREE.Mesh(seatCushionGeo, shared.obsidianMat);
-  seatCushion.position.set(0, 0.94, -0.18);
-  const seatBackGeo = registry.track(new THREE.BoxGeometry(0.86, 1.05, 0.14));
-  const seatBack = new THREE.Mesh(seatBackGeo, shared.obsidianMat);
-  seatBack.position.set(0, 1.54, -0.58);
-  seatBack.rotation.x = -0.08;
-  pod.add(seatBase, seatCushion, seatBack);
-
-  // 4. Twin Illuminated ROV Joystick Consoles (waist-high so pilot torso & face are 100% open!)
-  const deskPedestalGeo = registry.track(new THREE.BoxGeometry(2.26, 0.78, 0.68));
-  const deskPedestal = new THREE.Mesh(deskPedestalGeo, shared.obsidianMat);
-  deskPedestal.position.set(0, 0.77, 0.78);
-  deskPedestal.castShadow = true;
-  pod.add(deskPedestal);
-
-  const deskTopGeo = registry.track(new THREE.BoxGeometry(2.54, 0.1, 0.88));
-  const deskTop = new THREE.Mesh(deskTopGeo, shared.titaniumMat);
-  deskTop.position.set(0, 1.2, 0.74);
-  pod.add(deskTop);
-
-  // Illuminated console status strip across front & top rim
-  const stripGeo = registry.track(new THREE.BoxGeometry(2.38, 0.06, 0.06));
-  const stripFront = new THREE.Mesh(stripGeo, consoleGlowMat);
-  stripFront.position.set(0, 1.22, 1.19);
-  const stripCenterGeo = registry.track(new THREE.BoxGeometry(0.76, 0.03, 0.42));
-  const stripCenter = new THREE.Mesh(stripCenterGeo, consoleGlowMat);
-  stripCenter.position.set(0, 1.26, 0.74);
-  pod.add(stripFront, stripCenter);
-
-  // Left & Right Illuminated ROV Joystick Assemblies
-  const gimbalGeo = registry.track(new THREE.TorusGeometry(0.15, 0.026, 8, 16));
-  gimbalGeo.rotateX(Math.PI / 2);
-  const shaftGeo = registry.track(new THREE.CylinderGeometry(0.032, 0.044, 0.34, 10));
-  const gripCapGeo = registry.track(new THREE.SphereGeometry(0.062, 10, 8));
-
-  const buildJoystick = (xPos: number): THREE.Group => {
-    const gimbal = new THREE.Mesh(gimbalGeo, consoleGlowMat);
-    gimbal.position.set(xPos, 1.265, 0.72);
-    pod.add(gimbal);
-
-    const stickPivot = new THREE.Group();
-    stickPivot.position.set(xPos, 1.26, 0.72);
-    const shaft = new THREE.Mesh(shaftGeo, shared.obsidianMat);
-    shaft.position.y = 0.17;
-    const cap = new THREE.Mesh(gripCapGeo, highVisOrangeMat);
-    cap.position.y = 0.35;
-    stickPivot.add(shaft, cap);
-    pod.add(stickPivot);
-    return stickPivot;
-  };
-
-  const leftStickPivot = buildJoystick(-0.56);
-  const rightStickPivot = buildJoystick(0.56);
-
-  // Twin Angled Flanking Telemetry Holo-Screens (left & right wings — generous clearance around pilot!)
-  const holoGeo = registry.track(new THREE.PlaneGeometry(0.96, 0.62));
-  const holoBackGeo = registry.track(new THREE.BoxGeometry(1.02, 0.68, 0.04));
-  for (const side of [-1, 1]) {
-    const screenGroup = new THREE.Group();
-    screenGroup.position.set(side * 1.38, 1.66, 0.54);
-    screenGroup.rotation.y = -side * 0.44;
-    screenGroup.rotation.x = -0.08;
-    const backing = new THREE.Mesh(holoBackGeo, shared.obsidianMat);
-    backing.position.z = -0.025;
-    const face = new THREE.Mesh(holoGeo, screenMat);
-    screenGroup.add(backing, face);
-    pod.add(screenGroup);
-  }
-
-  // 5. SCULPTED 3D ROV PILOT OFFICER (Expressive Open Face, Headset, High-Vis Navy Deck Jacket!)
-  const pilotRoot = new THREE.Group();
-  pilotRoot.name = 'rov-pilot-officer';
-  pilotRoot.position.set(0, 0.0, 0.0);
-  pod.add(pilotRoot);
-
-  // Seated legs behind console
-  const legGeo = registry.track(new THREE.CylinderGeometry(0.145, 0.13, 0.62, 10));
-  legGeo.rotateX(Math.PI / 2);
-  for (const side of [-1, 1]) {
-    const thigh = new THREE.Mesh(legGeo, trousersMat);
-    thigh.position.set(side * 0.22, 1.0, 0.14);
-    pilotRoot.add(thigh);
-  }
-
-  // Animated Torso Pivot (waist)
-  const torsoPivot = new THREE.Group();
-  torsoPivot.position.set(0, 1.08, -0.14);
-  pilotRoot.add(torsoPivot);
-
-  // Tailored Navy Offshore Deck Jacket Torso
-  const torsoGeo = registry.track(new THREE.CylinderGeometry(0.45, 0.37, 0.88, 16));
-  const torsoMesh = new THREE.Mesh(torsoGeo, navyJacketMat);
-  torsoMesh.position.set(0, 0.44, 0);
-  torsoMesh.scale.set(1.12, 1.0, 0.7);
-  torsoMesh.castShadow = true;
-  torsoPivot.add(torsoMesh);
-
-  // Rounded marine collar
-  const collarGeo = registry.track(new THREE.CylinderGeometry(0.24, 0.32, 0.15, 14));
-  const collarMesh = new THREE.Mesh(collarGeo, navyJacketMat);
-  collarMesh.position.set(0, 0.9, -0.01);
-  torsoPivot.add(collarMesh);
-
-  // High-Vis Safety-Orange Offshore Stripes & Reflective Chest Piping
-  const orangeBandGeo = registry.track(new THREE.CylinderGeometry(0.445, 0.425, 0.12, 16));
-  const orangeBandHigh = new THREE.Mesh(orangeBandGeo, highVisOrangeMat);
-  orangeBandHigh.position.set(0, 0.64, 0.01);
-  orangeBandHigh.scale.set(1.13, 1.0, 0.72);
-  const orangeBandLow = new THREE.Mesh(orangeBandGeo, highVisOrangeMat);
-  orangeBandLow.position.set(0, 0.36, 0.01);
-  orangeBandLow.scale.set(1.06, 0.88, 0.71);
-  torsoPivot.add(orangeBandHigh, orangeBandLow);
-
-  const silverBandGeo = registry.track(new THREE.CylinderGeometry(0.448, 0.44, 0.042, 16));
-  const silverBand = new THREE.Mesh(silverBandGeo, reflectiveStripeMat);
-  silverBand.position.set(0, 0.51, 0.015);
-  silverBand.scale.set(1.11, 1.0, 0.72);
-  torsoPivot.add(silverBand);
-
-  // Vertical High-Vis Shoulder Harness Straps
-  const strapGeo = registry.track(new THREE.BoxGeometry(0.12, 0.66, 0.06));
-  const shoulderGeo = registry.track(new THREE.SphereGeometry(0.18, 12, 10));
-  for (const side of [-1, 1]) {
-    const strap = new THREE.Mesh(strapGeo, highVisOrangeMat);
-    strap.position.set(side * 0.24, 0.56, 0.3);
-    torsoPivot.add(strap);
-
-    const shoulder = new THREE.Mesh(shoulderGeo, highVisOrangeMat);
-    shoulder.position.set(side * 0.51, 0.77, 0.02);
-    torsoPivot.add(shoulder);
-  }
-
-  // Exact point-to-point articulated Left & Right Arms seamlessly clasping the twin joysticks!
-  const elbowGeo = registry.track(new THREE.SphereGeometry(0.11, 8, 8));
-  const handGeo = registry.track(new THREE.SphereGeometry(0.095, 10, 8));
-  const unitY = new THREE.Vector3(0, 1, 0);
-
-  const addLimbSegment = (
-    parent: THREE.Group,
-    a: THREE.Vector3,
-    b: THREE.Vector3,
-    rTop: number,
-    rBot: number,
-    mat: THREE.Material,
-  ): void => {
-    const dir = new THREE.Vector3().subVectors(b, a);
-    const len = dir.length();
-    const geo = registry.track(new THREE.CylinderGeometry(rTop, rBot, len, 10));
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.addVectors(a, b).multiplyScalar(0.5);
-    mesh.quaternion.setFromUnitVectors(unitY, dir.normalize());
-    parent.add(mesh);
-  };
-
-  const buildPilotArm = (side: -1 | 1): THREE.Group => {
-    const armPivot = new THREE.Group();
-    armPivot.position.set(side * 0.52, 0.76, 0.02);
-
-    const pShoulder = new THREE.Vector3(0, 0, 0);
-    const pElbow = new THREE.Vector3(side * 0.14, -0.36, 0.34);
-    const pCuffStart = new THREE.Vector3(side * 0.07, -0.27, 0.68);
-    const pWrist = new THREE.Vector3(side * 0.05, -0.24, 0.78);
-    const pHand = new THREE.Vector3(side * 0.04, -0.23, 0.84);
-
-    addLimbSegment(armPivot, pShoulder, pElbow, 0.115, 0.105, navyJacketMat);
-    const elbow = new THREE.Mesh(elbowGeo, navyJacketMat);
-    elbow.position.copy(pElbow);
-    armPivot.add(elbow);
-
-    addLimbSegment(armPivot, pElbow, pCuffStart, 0.102, 0.092, navyJacketMat);
-    addLimbSegment(armPivot, pCuffStart, pWrist, 0.095, 0.092, highVisOrangeMat);
-
-    const hand = new THREE.Mesh(handGeo, skinMat);
-    hand.position.copy(pHand);
-    armPivot.add(hand);
-
-    torsoPivot.add(armPivot);
-    return armPivot;
-  };
-
-  const leftArmPivot = buildPilotArm(-1);
-  const rightArmPivot = buildPilotArm(1);
-
-  // Neck
-  const neckGeo = registry.track(new THREE.CylinderGeometry(0.14, 0.16, 0.24, 12));
-  const neckMesh = new THREE.Mesh(neckGeo, skinMat);
-  neckMesh.position.set(0, 1.04, 0.01);
-  torsoPivot.add(neckMesh);
-
-  // SCULPTED EXPRESSIVE 3D HEAD (+Z IS STRICTLY OPEN BRIGHT FRONT FACE!)
-  const headPivot = new THREE.Group();
-  headPivot.position.set(0, 1.4, 0.04);
-  torsoPivot.add(headPivot);
-
-  const craniumGeo = registry.track(new THREE.SphereGeometry(0.41, 22, 18));
-  const cranium = new THREE.Mesh(craniumGeo, skinMat);
-  cranium.scale.set(0.95, 1.06, 0.96);
-  cranium.castShadow = true;
-  headPivot.add(cranium);
-
-  // Sculpted ears
-  const earGeo = registry.track(new THREE.SphereGeometry(0.085, 10, 8));
-  for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(earGeo, skinMat);
-    ear.position.set(side * 0.375, -0.01, -0.02);
-    ear.scale.set(0.45, 1.15, 0.85);
-    headPivot.add(ear);
-  }
-
-  // BACK-TILTED HAIR CAP (thetaLength <= 0.46*PI, rotation.x = -0.60, z = -0.095 -> 100% OPEN FOREHEAD & FACE!)
-  const hairCapGeo = registry.track(
-    new THREE.SphereGeometry(0.435, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.46),
-  );
-  const hairCap = new THREE.Mesh(hairCapGeo, hairMat);
-  hairCap.position.set(0, 0.055, -0.095);
-  hairCap.rotation.x = -0.6;
-  headPivot.add(hairCap);
-
-  const hairBackGeo = registry.track(new THREE.SphereGeometry(0.385, 14, 10));
-  const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
-  hairBack.position.set(0, 0.02, -0.17);
-  hairBack.scale.set(0.95, 0.92, 0.7);
-  headPivot.add(hairBack);
-
-  // Tailored side-temple hair trim behind ears (strictly clear of forehead & face)
-  const templeGeo = registry.track(new THREE.SphereGeometry(0.11, 8, 8));
-  for (const side of [-1, 1]) {
-    const temple = new THREE.Mesh(templeGeo, hairMat);
-    temple.position.set(side * 0.35, 0.14, -0.04);
-    temple.scale.set(0.55, 1.2, 0.85);
-    headPivot.add(temple);
-  }
-
-  // DISTINCT 3D EYES (Balanced Pixar-Scale White Sclera + Dark Iris + Pupil + Bright White Catchlight!)
-  const scleraGeo = registry.track(new THREE.SphereGeometry(0.064, 12, 10));
-  const irisGeo = registry.track(new THREE.SphereGeometry(0.042, 10, 8));
-  const pupilGeo = registry.track(new THREE.SphereGeometry(0.023, 8, 8));
-  const catchGeo = registry.track(new THREE.SphereGeometry(0.015, 6, 6));
-  const browGeo = registry.track(new THREE.TorusGeometry(0.084, 0.015, 6, 12, Math.PI * 0.66));
-  const cheekGeo = registry.track(new THREE.SphereGeometry(0.058, 8, 8));
-
-  for (const side of [-1, 1]) {
-    const ex = side * 0.142;
-    const sclera = new THREE.Mesh(scleraGeo, scleraMat);
-    sclera.position.set(ex, 0.048, 0.362);
-    sclera.scale.set(1.08, 0.96, 0.54);
-
-    const iris = new THREE.Mesh(irisGeo, irisMat);
-    iris.position.set(ex, 0.048, 0.388);
-    iris.scale.set(1.0, 1.0, 0.52);
-
-    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-    pupil.position.set(ex, 0.048, 0.402);
-    pupil.scale.set(1.0, 1.0, 0.5);
-
-    const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
-    catchlight.position.set(ex + 0.017, 0.064, 0.412);
-
-    // Arched expressive eyebrow
-    const brow = new THREE.Mesh(browGeo, hairMat);
-    brow.position.set(ex, 0.106, 0.368);
-    brow.rotation.z = Math.PI * 0.17 + side * -0.06;
-
-    // Warm cheek highlight
-    const cheek = new THREE.Mesh(cheekGeo, cheekMat);
-    cheek.position.set(side * 0.215, -0.055, 0.334);
-    cheek.scale.set(1.15, 0.72, 0.42);
-
-    headPivot.add(sclera, iris, pupil, catchlight, brow, cheek);
-  }
-
-  // Sculpted Nose
-  const noseGeo = registry.track(new THREE.SphereGeometry(0.048, 10, 8));
-  const nose = new THREE.Mesh(noseGeo, noseSkinMat);
-  nose.position.set(0, -0.032, 0.408);
-  nose.scale.set(0.84, 1.15, 0.92);
-  headPivot.add(nose);
-
-  // Expressive Open Upturned Smiling Mouth
-  const smileGeo = registry.track(new THREE.TorusGeometry(0.095, 0.02, 8, 16, Math.PI * 0.74));
-  const smile = new THREE.Mesh(smileGeo, smileMat);
-  smile.position.set(0, -0.105, 0.376);
-  smile.rotation.z = Math.PI + Math.PI * 0.13;
-  headPivot.add(smile);
-
-  const teethGeo = registry.track(new THREE.TorusGeometry(0.072, 0.011, 6, 12, Math.PI * 0.56));
-  const teeth = new THREE.Mesh(teethGeo, scleraMat);
-  teeth.position.set(0, -0.115, 0.382);
-  teeth.rotation.z = Math.PI + Math.PI * 0.22;
-  headPivot.add(teeth);
-
-  // Marine Comms Headset (headband behind forehead, earcups + cyan LED rings + side boom mic)
-  const headbandGeo = registry.track(new THREE.TorusGeometry(0.452, 0.03, 8, 22, Math.PI * 1.04));
-  const headband = new THREE.Mesh(headbandGeo, headsetMat);
-  headband.position.set(0, 0.04, -0.04);
-  headband.rotation.x = -0.18;
-  headPivot.add(headband);
-
-  const earcupGeo = registry.track(new THREE.CylinderGeometry(0.118, 0.118, 0.088, 14));
-  earcupGeo.rotateZ(Math.PI / 2);
-  const earLedGeo = registry.track(new THREE.TorusGeometry(0.082, 0.016, 6, 14));
-  earLedGeo.rotateY(Math.PI / 2);
-  for (const side of [-1, 1]) {
-    const cup = new THREE.Mesh(earcupGeo, headsetMat);
-    cup.position.set(side * 0.435, 0.0, -0.02);
-    const led = new THREE.Mesh(earLedGeo, headsetLedMat);
-    led.position.set(side * 0.482, 0.0, -0.02);
-    headPivot.add(cup, led);
-  }
-
-  // Boom microphone neatly angled along left jaw (never covering mouth or nose)
-  const boomCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.43, -0.04, 0.0),
-    new THREE.Vector3(-0.41, -0.12, 0.22),
-    new THREE.Vector3(-0.22, -0.145, 0.345),
-  ]);
-  const boomGeo = registry.track(new THREE.TubeGeometry(boomCurve, 12, 0.014, 6, false));
-  const boomMesh = new THREE.Mesh(boomGeo, headsetMat);
-  const micTipGeo = registry.track(new THREE.SphereGeometry(0.028, 8, 8));
-  const micTip = new THREE.Mesh(micTipGeo, headsetLedMat);
-  micTip.position.set(-0.215, -0.145, 0.35);
-  headPivot.add(boomMesh, micTip);
-
-  return {
-    group: pod,
-    torsoPivot,
-    headPivot,
-    leftArmPivot,
-    rightArmPivot,
-    leftStickPivot,
-    rightStickPivot,
-    clearanceHaloMat,
-    consoleGlowMat,
-    beaconMat,
-    satcomLocalPos: new THREE.Vector3(-0.92, 3.85, -0.78),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Animated Deep-Sea Work-Class ROV ("Triton ROV-07")
+// Primary Non-Human Actor #1: Upgraded Dual-Arm Work-Class ROV ("Triton ROV-07")
 // ---------------------------------------------------------------------------
 
 interface TritonRovRig {
   readonly group: THREE.Group;
   readonly thrusterRotors: readonly THREE.Group[];
+  readonly thrusterOrigins: ReadonlyArray<readonly [number, number, number, number]>;
+  readonly cavitationInstanced: THREE.InstancedMesh;
+  readonly cavitationMat: THREE.MeshBasicMaterial;
   readonly spotlightMat: THREE.ShaderMaterial;
   readonly leftShoulder: THREE.Group;
   readonly leftElbow: THREE.Group;
+  readonly leftWrist: THREE.Group;
   readonly leftJawUpper: THREE.Mesh;
   readonly leftJawLower: THREE.Mesh;
   readonly rightShoulder: THREE.Group;
   readonly rightElbow: THREE.Group;
+  readonly rightWrist: THREE.Group;
   readonly rightJawUpper: THREE.Mesh;
   readonly rightJawLower: THREE.Mesh;
+  readonly laserEmitterMat: THREE.MeshBasicMaterial;
   readonly strobeMat: THREE.MeshBasicMaterial;
 }
+
+const ROV_VORTEX_PER_THRUSTER = 6;
 
 function buildTritonRov07(
   shared: LivingSubseaSharedMaterials,
@@ -743,12 +104,13 @@ function buildTritonRov07(
     new THREE.MeshStandardMaterial({
       color: '#38bdf8',
       emissive: new THREE.Color('#0284c7'),
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.48,
       roughness: 0.25,
-      metalness: 0.65,
+      metalness: 0.68,
     }),
   );
   const strobeMat = registry.track(new THREE.MeshBasicMaterial({ color: '#fbbf24' }));
+  const laserEmitterMat = registry.track(new THREE.MeshBasicMaterial({ color: '#22d3ee' }));
   const spotlightMat = registry.track(
     createVolumetricFieldMaterial({
       mode: 'streamline-ribbon',
@@ -796,14 +158,21 @@ function buildTritonRov07(
   noseGuard.position.set(0, 0.36, 1.02);
   rov.add(noseGuard);
 
-  // Tether-management titanium bail + pulsing acoustic beacon strobe
+  // Tether-management titanium bail + forward stereo camera bar + pulsing acoustic strobe
   const bailGeo = registry.track(new THREE.TorusGeometry(0.22, 0.038, 8, 14, Math.PI));
   const bail = new THREE.Mesh(bailGeo, shared.titaniumMat);
   bail.position.set(0, 0.62, -0.14);
   const strobeGeo = registry.track(new THREE.SphereGeometry(0.09, 10, 8));
   const strobe = new THREE.Mesh(strobeGeo, strobeMat);
   strobe.position.set(0.45, 0.66, -0.45);
-  rov.add(bail, strobe);
+  const camPodGeo = registry.track(new THREE.CylinderGeometry(0.09, 0.09, 0.34, 10));
+  camPodGeo.rotateZ(Math.PI / 2);
+  const camPod = new THREE.Mesh(camPodGeo, shared.obsidianMat);
+  camPod.position.set(0, 0.14, 0.92);
+  const camLensGeo = registry.track(new THREE.SphereGeometry(0.062, 8, 8));
+  const camLens = new THREE.Mesh(camLensGeo, laserEmitterMat);
+  camLens.position.set(0, 0.14, 0.99);
+  rov.add(bail, strobe, camPod, camLens);
 
   // 2. Dark Anodized Open-Frame Titanium Instrument Skid & Lower Tubular Runners
   const skidGeo = registry.track(new THREE.BoxGeometry(1.66, 0.44, 1.62));
@@ -826,7 +195,7 @@ function buildTritonRov07(
   hubGeo.rotateX(Math.PI / 2);
   const bladeGeo = registry.track(new THREE.BoxGeometry(0.32, 0.065, 0.018));
 
-  const thrusterSpecs: ReadonlyArray<readonly [number, number, number, number]> = [
+  const thrusterOrigins: ReadonlyArray<readonly [number, number, number, number]> = [
     [-0.56, 0.08, -0.96, 0.0], // Stern port main thruster
     [0.56, 0.08, -0.96, 0.0], // Stern starboard main thruster
     [-1.06, 0.1, 0.42, 0.54], // Forward port vectored thruster
@@ -834,7 +203,7 @@ function buildTritonRov07(
   ];
 
   const thrusterRotors: THREE.Group[] = [];
-  for (const [x, y, z, ry] of thrusterSpecs) {
+  for (const [x, y, z, ry] of thrusterOrigins) {
     const tMount = new THREE.Group();
     tMount.position.set(x, y, z);
     tMount.rotation.y = ry;
@@ -854,12 +223,30 @@ function buildTritonRov07(
     thrusterRotors.push(rotor);
   }
 
+  // Animated Thruster Cavitation Vortex Rings (1 InstancedMesh = 1 draw call, zero-alloc in rAF!)
+  const cavitationGeo = registry.track(new THREE.TorusGeometry(0.16, 0.022, 6, 14));
+  const cavitationMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: '#7dd3fc',
+      transparent: true,
+      opacity: 0.52,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  const cavitationInstanced = new THREE.InstancedMesh(
+    cavitationGeo,
+    cavitationMat,
+    thrusterOrigins.length * ROV_VORTEX_PER_THRUSTER,
+  );
+  cavitationInstanced.renderOrder = 4;
+  rov.add(cavitationInstanced);
+
   // 4. Twin Forward LED Floodlamps + Glowing Cyan Volumetric Twin Light Cones
   const lampRingGeo = registry.track(new THREE.CylinderGeometry(0.11, 0.12, 0.12, 12));
   lampRingGeo.rotateX(Math.PI / 2);
   const lampLensGeo = registry.track(new THREE.SphereGeometry(0.095, 10, 8));
   const coneGeo = registry.track(new THREE.ConeGeometry(1.18, 3.55, 16, 1, true));
-  // Shift cone apex cleanly to origin so spotlight flares out smoothly from headlamp lens!
   coneGeo.translate(0, -1.775, 0);
 
   for (const side of [-1, 1]) {
@@ -869,52 +256,58 @@ function buildTritonRov07(
     lens.position.set(side * 0.52, 0.14, 0.99);
     const cone = new THREE.Mesh(coneGeo, spotlightMat);
     cone.position.set(side * 0.52, 0.12, 1.0);
-    cone.rotation.x = -0.92; // shines forward (+Z) and downward (-Y) onto repeater & seabed!
+    cone.rotation.x = -0.92;
     cone.rotation.z = -side * 0.1;
     cone.renderOrder = 3;
     rov.add(housing, lens, cone);
   }
 
-  // 5. Dual Articulated Titanium Manipulator Arms & Hydraulic Repair Claws
-  const upperArmGeo = registry.track(new THREE.CylinderGeometry(0.052, 0.06, 0.72, 8));
-  upperArmGeo.translate(0, -0.36, 0);
-  const actuatorGeo = registry.track(new THREE.CylinderGeometry(0.028, 0.028, 0.42, 6));
-  actuatorGeo.translate(0, -0.21, 0);
-  const jointGeo = registry.track(new THREE.SphereGeometry(0.072, 8, 8));
-  const forearmGeo = registry.track(new THREE.CylinderGeometry(0.044, 0.052, 0.68, 8));
-  forearmGeo.translate(0, -0.34, 0);
-  const jawGeo = registry.track(new THREE.BoxGeometry(0.055, 0.28, 0.085));
-  jawGeo.translate(0, -0.14, 0);
+  // 5. Upgraded Dual Articulated Titanium Manipulator Arms + Hydraulic Pistons + Splice Emitters
+  const upperArmGeo = registry.track(new THREE.CylinderGeometry(0.056, 0.064, 0.76, 8));
+  upperArmGeo.translate(0, -0.38, 0);
+  const actuatorGeo = registry.track(new THREE.CylinderGeometry(0.032, 0.032, 0.46, 6));
+  actuatorGeo.translate(0, -0.23, 0);
+  const jointGeo = registry.track(new THREE.SphereGeometry(0.078, 8, 8));
+  const forearmGeo = registry.track(new THREE.CylinderGeometry(0.048, 0.056, 0.72, 8));
+  forearmGeo.translate(0, -0.36, 0);
+  const jawGeo = registry.track(new THREE.BoxGeometry(0.058, 0.3, 0.088));
+  jawGeo.translate(0, -0.15, 0);
+  const emitterTipGeo = registry.track(new THREE.SphereGeometry(0.042, 8, 8));
 
   const buildManipulator = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.56, -0.22, 0.74);
+    shoulder.position.set(side * 0.58, -0.22, 0.76);
 
     const shoulderJoint = new THREE.Mesh(jointGeo, shared.marineOrangeMat);
     const upperArm = new THREE.Mesh(upperArmGeo, shared.titaniumMat);
     const piston = new THREE.Mesh(actuatorGeo, shared.marineOrangeMat);
-    piston.position.set(0, -0.05, 0.065);
+    piston.position.set(0, -0.05, 0.072);
     shoulder.add(shoulderJoint, upperArm, piston);
 
     const elbow = new THREE.Group();
-    elbow.position.set(0, -0.72, 0);
+    elbow.position.set(0, -0.76, 0);
     const elbowJoint = new THREE.Mesh(jointGeo, shared.marineOrangeMat);
     const forearm = new THREE.Mesh(forearmGeo, shared.titaniumMat);
-    elbow.add(elbowJoint, forearm);
+    const forePiston = new THREE.Mesh(actuatorGeo, shared.copperMat);
+    forePiston.position.set(side * 0.04, -0.06, -0.058);
+    forePiston.scale.set(0.82, 0.78, 0.82);
+    elbow.add(elbowJoint, forearm, forePiston);
 
     const wrist = new THREE.Group();
-    wrist.position.set(0, -0.68, 0);
+    wrist.position.set(0, -0.72, 0);
     const wristCollar = new THREE.Mesh(jointGeo, shared.obsidianMat);
     const jawUpper = new THREE.Mesh(jawGeo, shared.titaniumMat);
-    jawUpper.position.set(0, -0.02, 0.045);
+    jawUpper.position.set(0, -0.02, 0.048);
     const jawLower = new THREE.Mesh(jawGeo, shared.titaniumMat);
-    jawLower.position.set(0, -0.02, -0.045);
-    wrist.add(wristCollar, jawUpper, jawLower);
+    jawLower.position.set(0, -0.02, -0.048);
+    const emitterTip = new THREE.Mesh(emitterTipGeo, laserEmitterMat);
+    emitterTip.position.set(0, -0.22, 0);
+    wrist.add(wristCollar, jawUpper, jawLower, emitterTip);
     elbow.add(wrist);
 
     shoulder.add(elbow);
     rov.add(shoulder);
-    return { shoulder, elbow, jawUpper, jawLower };
+    return { shoulder, elbow, wrist, jawUpper, jawLower };
   };
 
   const leftArm = buildManipulator(-1);
@@ -923,21 +316,670 @@ function buildTritonRov07(
   return {
     group: rov,
     thrusterRotors,
+    thrusterOrigins,
+    cavitationInstanced,
+    cavitationMat,
     spotlightMat,
     leftShoulder: leftArm.shoulder,
     leftElbow: leftArm.elbow,
+    leftWrist: leftArm.wrist,
     leftJawUpper: leftArm.jawUpper,
     leftJawLower: leftArm.jawLower,
     rightShoulder: rightArm.shoulder,
     rightElbow: rightArm.elbow,
+    rightWrist: rightArm.wrist,
     rightJawUpper: rightArm.jawUpper,
     rightJawLower: rightArm.jawLower,
+    laserEmitterMat,
     strobeMat,
   };
 }
 
 // ---------------------------------------------------------------------------
-// Main Modular Living Subsea Actors Builder
+// Primary Non-Human Actor #2: Autonomous Cable-Inspection AUV Torpedo
+// ("AUV-Meridian-04" — Yellow-and-Titanium Hydro-Torpedo + Multibeam Sonar)
+// ---------------------------------------------------------------------------
+
+interface InspectionAuvRig {
+  readonly group: THREE.Group;
+  readonly propRotor: THREE.Group;
+  readonly sonarFanMesh: THREE.Mesh;
+  readonly sonarFanMat: THREE.ShaderMaterial;
+  readonly sonarEdgeMat: THREE.MeshBasicMaterial;
+  readonly strobeMat: THREE.MeshBasicMaterial;
+  readonly sasStripMat: THREE.MeshBasicMaterial;
+  readonly tailVortexInstanced: THREE.InstancedMesh;
+  readonly tailVortexMat: THREE.MeshBasicMaterial;
+  readonly seabedScanGroup: THREE.Group;
+  readonly scanLineBars: readonly THREE.Mesh[];
+  readonly scanLineMat: THREE.MeshBasicMaterial;
+  readonly acousticRings: readonly THREE.Mesh[];
+  readonly acousticRingMats: readonly THREE.MeshBasicMaterial[];
+}
+
+const AUV_TAIL_VORTEX_COUNT = 6;
+const AUV_ACOUSTIC_RING_COUNT = 3;
+
+function createMultibeamSonarFanGeometry(): THREE.BufferGeometry {
+  // Translucent downward-sweeping multibeam wedge projected from AUV belly transducer
+  // Spans +/-2.15 units wide across-track (X) down to -3.15 units depth (Y) with crisp along-track thickness
+  const topHalfX = 0.14;
+  const botHalfX = 2.25;
+  const topHalfZ = 0.24;
+  const botHalfZ = 0.56;
+  const depthY = -3.15;
+
+  const positions = new Float32Array([
+    // Forward fan plane
+    -topHalfX, 0, topHalfZ,   topHalfX, 0, topHalfZ,   botHalfX, depthY, botHalfZ,
+    -topHalfX, 0, topHalfZ,   botHalfX, depthY, botHalfZ,  -botHalfX, depthY, botHalfZ,
+    // Aft fan plane
+    -topHalfX, 0, -topHalfZ,  botHalfX, depthY, -botHalfZ, topHalfX, 0, -topHalfZ,
+    -topHalfX, 0, -topHalfZ, -botHalfX, depthY, -botHalfZ, botHalfX, depthY, -botHalfZ,
+    // Center bright acoustic curtain slice (z = 0)
+    -topHalfX * 0.7, 0, 0,    topHalfX * 0.7, 0, 0,    botHalfX * 0.96, depthY, 0,
+    -topHalfX * 0.7, 0, 0,    botHalfX * 0.96, depthY, 0, -botHalfX * 0.96, depthY, 0,
+  ]);
+  const uvs = new Float32Array([
+    0, 1,  1, 1,  1, 0,
+    0, 1,  1, 0,  0, 0,
+    0, 1,  1, 0,  1, 1,
+    0, 1,  0, 0,  1, 0,
+    0, 1,  1, 1,  1, 0,
+    0, 1,  1, 0,  0, 0,
+  ]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildInspectionAuv(
+  shared: LivingSubseaSharedMaterials,
+  registry: DisposableRegistry,
+): InspectionAuvRig {
+  const auv = new THREE.Group();
+  auv.name = 'auv-meridian-04';
+
+  const sasStripMat = registry.track(new THREE.MeshBasicMaterial({ color: '#22d3ee' }));
+  const strobeMat = registry.track(new THREE.MeshBasicMaterial({ color: '#38bdf8' }));
+  const sonarEdgeMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: '#67e8f9',
+      transparent: true,
+      opacity: 0.58,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  const sonarFanMat = registry.track(
+    createVolumetricFieldMaterial({
+      mode: 'streamline-ribbon',
+      primaryColorHex: '#06b6d4',
+      accentColorHex: '#67e8f9',
+      opacity: 0.36,
+      additive: true,
+    }),
+  );
+  sonarFanMat.side = THREE.DoubleSide;
+
+  // 1. Sleek Hydrodynamic Multi-Section Torpedo Hull (aligned along +Z forward, ~3.4 units long)
+  // Forward safety-yellow syntactic buoyancy hull (ordered strictly bottom -> top for outward normals!)
+  const fwdHullProfile = [
+    new THREE.Vector2(0.36, 0.24),
+    new THREE.Vector2(0.35, 0.98),
+    new THREE.Vector2(0.28, 1.32),
+    new THREE.Vector2(0.14, 1.56),
+    new THREE.Vector2(0.01, 1.66),
+  ];
+  const fwdHullGeo = registry.track(new THREE.LatheGeometry(fwdHullProfile, 18));
+  fwdHullGeo.rotateX(Math.PI / 2);
+  const fwdHull = new THREE.Mesh(fwdHullGeo, shared.rovYellowMat);
+  fwdHull.castShadow = true;
+  auv.add(fwdHull);
+
+  // Titanium forward acoustic nosecap + glowing cyan lidar eye
+  const noseCapGeo = registry.track(new THREE.SphereGeometry(0.18, 14, 10));
+  const noseCap = new THREE.Mesh(noseCapGeo, shared.titaniumMat);
+  noseCap.position.set(0, 0, 1.54);
+  noseCap.scale.set(1.0, 1.0, 0.72);
+  const lidarEyeGeo = registry.track(new THREE.SphereGeometry(0.088, 10, 8));
+  const lidarEye = new THREE.Mesh(lidarEyeGeo, sasStripMat);
+  lidarEye.position.set(0, 0, 1.66);
+  auv.add(noseCap, lidarEye);
+
+  // High-visibility marine-orange nose identification band
+  const noseBandGeo = registry.track(new THREE.CylinderGeometry(0.335, 0.352, 0.16, 18));
+  noseBandGeo.rotateX(Math.PI / 2);
+  const noseBand = new THREE.Mesh(noseBandGeo, shared.marineOrangeMat);
+  noseBand.position.set(0, 0, 1.06);
+  auv.add(noseBand);
+
+  // Mid brushed-titanium instrumentation & synthetic-aperture sonar (SAS) bay
+  const midBayGeo = registry.track(new THREE.CylinderGeometry(0.362, 0.362, 0.92, 18));
+  midBayGeo.rotateX(Math.PI / 2);
+  const midBay = new THREE.Mesh(midBayGeo, shared.titaniumMat);
+  midBay.position.set(0, 0, -0.22);
+  midBay.castShadow = true;
+  auv.add(midBay);
+
+  // Dark anodized bulkhead coupling rings framing the titanium bay
+  const ringCollarGeo = registry.track(new THREE.TorusGeometry(0.365, 0.032, 8, 22));
+  for (const zPos of [0.24, -0.68]) {
+    const collar = new THREE.Mesh(ringCollarGeo, shared.obsidianMat);
+    collar.position.set(0, 0, zPos);
+    auv.add(collar);
+  }
+
+  // Twin lateral Synthetic-Aperture Sonar (SAS) luminous cyan transducer bars
+  const sasBarGeo = registry.track(new THREE.BoxGeometry(0.055, 0.085, 0.78));
+  for (const side of [-1, 1]) {
+    const sasHousing = new THREE.Mesh(sasBarGeo, shared.obsidianMat);
+    sasHousing.position.set(side * 0.36, -0.08, -0.2);
+    const sasStrip = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(0.03, 0.045, 0.72)),
+      sasStripMat,
+    );
+    sasStrip.position.set(side * 0.388, -0.08, -0.2);
+    auv.add(sasHousing, sasStrip);
+  }
+
+  // Tapered safety-yellow aft tailcone (ordered strictly bottom -> top for outward normals!)
+  const aftProfile = [
+    new THREE.Vector2(0.02, -1.72),
+    new THREE.Vector2(0.09, -1.62),
+    new THREE.Vector2(0.21, -1.36),
+    new THREE.Vector2(0.31, -1.04),
+    new THREE.Vector2(0.36, -0.68),
+  ];
+  const aftGeo = registry.track(new THREE.LatheGeometry(aftProfile, 16));
+  aftGeo.rotateX(Math.PI / 2);
+  const aftHull = new THREE.Mesh(aftGeo, shared.rovYellowMat);
+  aftHull.castShadow = true;
+  auv.add(aftHull);
+
+  // 2. Cruciform Titanium Tail Stabilizer Hydroplanes + Shrouded Rear Duct & Spinning Propeller
+  const finShape = new THREE.Shape();
+  finShape.moveTo(0, 0);
+  finShape.lineTo(0.42, -0.08);
+  finShape.lineTo(0.38, -0.34);
+  finShape.lineTo(0, -0.26);
+  finShape.closePath();
+  const finGeo = registry.track(
+    new THREE.ExtrudeGeometry(finShape, {
+      depth: 0.03,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 1,
+    }),
+  );
+  finGeo.rotateY(Math.PI / 2);
+
+  for (let i = 0; i < 4; i++) {
+    const finWrap = new THREE.Group();
+    finWrap.position.set(0, 0, -1.26);
+    finWrap.rotation.z = (i * Math.PI) / 2;
+    const fin = new THREE.Mesh(finGeo, i % 2 === 0 ? shared.titaniumMat : shared.marineOrangeMat);
+    fin.position.set(-0.015, 0.16, 0.14);
+    finWrap.add(fin);
+    auv.add(finWrap);
+  }
+
+  // Shrouded Kort nozzle & spinning 4-blade propeller
+  const shroudGeo = registry.track(new THREE.TorusGeometry(0.23, 0.036, 8, 18));
+  const shroud = new THREE.Mesh(shroudGeo, shared.obsidianMat);
+  shroud.position.set(0, 0, -1.64);
+  auv.add(shroud);
+
+  const propRotor = new THREE.Group();
+  propRotor.position.set(0, 0, -1.65);
+  const propHub = new THREE.Mesh(
+    registry.track(new THREE.CylinderGeometry(0.05, 0.03, 0.14, 8)),
+    shared.marineOrangeMat,
+  );
+  propHub.rotation.x = Math.PI / 2;
+  const propBladeGeo = registry.track(new THREE.BoxGeometry(0.36, 0.055, 0.016));
+  const propBladeMat = registry.track(
+    new THREE.MeshStandardMaterial({
+      color: '#67e8f9',
+      emissive: new THREE.Color('#0891b2'),
+      emissiveIntensity: 0.55,
+      metalness: 0.72,
+      roughness: 0.24,
+    }),
+  );
+  const pb1 = new THREE.Mesh(propBladeGeo, propBladeMat);
+  const pb2 = new THREE.Mesh(propBladeGeo, propBladeMat);
+  pb2.rotation.z = Math.PI / 2;
+  propRotor.add(propHub, pb1, pb2);
+  auv.add(propRotor);
+
+  // Dorsal USBL acoustic transponder pylon + pulsing beacon strobe
+  const mastGeo = registry.track(new THREE.BoxGeometry(0.06, 0.34, 0.22));
+  const mast = new THREE.Mesh(mastGeo, shared.obsidianMat);
+  mast.position.set(0, 0.46, 0.04);
+  const strobeGeo = registry.track(new THREE.SphereGeometry(0.078, 10, 8));
+  const strobe = new THREE.Mesh(strobeGeo, strobeMat);
+  strobe.position.set(0, 0.65, 0.04);
+  auv.add(mast, strobe);
+
+  // Belly multibeam sonar transducer pod + volumetric cyan sonar fan + crisp outer rays
+  const bellyPod = new THREE.Mesh(
+    registry.track(new THREE.BoxGeometry(0.26, 0.1, 0.52)),
+    shared.obsidianMat,
+  );
+  bellyPod.position.set(0, -0.35, 0.05);
+  auv.add(bellyPod);
+
+  const sonarFanGeo = registry.track(createMultibeamSonarFanGeometry());
+  const sonarFanMesh = new THREE.Mesh(sonarFanGeo, sonarFanMat);
+  sonarFanMesh.position.set(0, -0.38, 0.05);
+  sonarFanMesh.renderOrder = 4;
+  auv.add(sonarFanMesh);
+
+  // Crisp glowing cyan edge rays defining the 72-deg multibeam acoustic swath cone
+  const rayLen = 3.75;
+  const edgeRayGeo = registry.track(new THREE.CylinderGeometry(0.016, 0.026, rayLen, 6));
+  edgeRayGeo.translate(0, -rayLen * 0.5, 0);
+  for (const side of [-1, 1]) {
+    const ray = new THREE.Mesh(edgeRayGeo, sonarEdgeMat);
+    ray.position.set(side * 0.1, -0.38, 0.05);
+    ray.rotation.z = side * 0.58;
+    ray.renderOrder = 4;
+    auv.add(ray);
+  }
+
+  // Aft propeller cavitation vortex rings (InstancedMesh = 1 draw call!)
+  const tailVortexGeo = registry.track(new THREE.TorusGeometry(0.14, 0.018, 6, 12));
+  const tailVortexMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: '#a5f3fc',
+      transparent: true,
+      opacity: 0.48,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  const tailVortexInstanced = new THREE.InstancedMesh(
+    tailVortexGeo,
+    tailVortexMat,
+    AUV_TAIL_VORTEX_COUNT,
+  );
+  tailVortexInstanced.renderOrder = 4;
+  auv.add(tailVortexInstanced);
+
+  // 3. Seabed Multibeam Scan Lines (contoured dynamically onto seabed trench beneath AUV)
+  const seabedScanGroup = new THREE.Group();
+  seabedScanGroup.name = 'auv-seabed-sonar-lines';
+  const scanLineMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  const scanLineBars: THREE.Mesh[] = [];
+  const barWidths = [4.4, 3.6, 2.8];
+  for (let i = 0; i < barWidths.length; i++) {
+    const barGeo = registry.track(new THREE.BoxGeometry(barWidths[i], 0.055, 0.075));
+    const bar = new THREE.Mesh(barGeo, scanLineMat);
+    bar.renderOrder = 5;
+    seabedScanGroup.add(bar);
+    scanLineBars.push(bar);
+  }
+
+  // 4. Rising USBL Acoustic Telemetry Pulse Rings (AUV dorsal transponder -> CS Rene Descartes)
+  const acousticRingGeo = registry.track(new THREE.TorusGeometry(0.32, 0.022, 6, 20));
+  acousticRingGeo.rotateX(Math.PI / 2);
+  const acousticRings: THREE.Mesh[] = [];
+  const acousticRingMats: THREE.MeshBasicMaterial[] = [];
+  for (let i = 0; i < AUV_ACOUSTIC_RING_COUNT; i++) {
+    const mat = registry.track(
+      new THREE.MeshBasicMaterial({
+        color: '#22d3ee',
+        transparent: true,
+        opacity: 0.48,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    const ring = new THREE.Mesh(acousticRingGeo, mat);
+    ring.renderOrder = 4;
+    acousticRings.push(ring);
+    acousticRingMats.push(mat);
+  }
+
+  return {
+    group: auv,
+    propRotor,
+    sonarFanMesh,
+    sonarFanMat,
+    sonarEdgeMat,
+    strobeMat,
+    sasStripMat,
+    tailVortexInstanced,
+    tailVortexMat,
+    seabedScanGroup,
+    scanLineBars,
+    scanLineMat,
+    acousticRings,
+    acousticRingMats,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Secondary Living Environment Actor #1: Deep-Sea Pelagic Manta Ray
+// ---------------------------------------------------------------------------
+
+interface PelagicMantaRig {
+  readonly group: THREE.Group;
+  readonly leftInnerWing: THREE.Group;
+  readonly leftOuterWing: THREE.Group;
+  readonly rightInnerWing: THREE.Group;
+  readonly rightOuterWing: THREE.Group;
+  readonly tailPivot: THREE.Group;
+}
+
+function buildPelagicMantaRay(registry: DisposableRegistry): PelagicMantaRig {
+  const manta = new THREE.Group();
+  manta.name = 'pelagic-manta-ray';
+
+  const dorsalMat = registry.track(
+    new THREE.MeshStandardMaterial({
+      color: '#103456',
+      emissive: new THREE.Color('#0c4a6e'),
+      emissiveIntensity: 0.42,
+      roughness: 0.34,
+      metalness: 0.18,
+    }),
+  );
+  const ventralMat = registry.track(
+    new THREE.MeshStandardMaterial({
+      color: '#93d5eb',
+      emissive: new THREE.Color('#0e7490'),
+      emissiveIntensity: 0.22,
+      roughness: 0.48,
+      metalness: 0.08,
+    }),
+  );
+  const bioRimMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: '#5eead4',
+      transparent: true,
+      opacity: 0.78,
+    }),
+  );
+
+  // Sleek flattened central body aligned along +Z forward
+  const bodyGeo = registry.track(new THREE.SphereGeometry(0.56, 16, 12));
+  const dorsalBody = new THREE.Mesh(bodyGeo, dorsalMat);
+  dorsalBody.scale.set(1.05, 0.24, 1.52);
+  dorsalBody.position.set(0, 0.02, 0.08);
+  const ventralBody = new THREE.Mesh(bodyGeo, ventralMat);
+  ventralBody.scale.set(0.96, 0.16, 1.42);
+  ventralBody.position.set(0, -0.05, 0.06);
+  manta.add(dorsalBody, ventralBody);
+
+  // Twin forward cephalic horn lobes
+  const hornGeo = registry.track(new THREE.ConeGeometry(0.085, 0.56, 8));
+  hornGeo.rotateX(Math.PI / 2);
+  for (const side of [-1, 1]) {
+    const horn = new THREE.Mesh(hornGeo, dorsalMat);
+    horn.position.set(side * 0.28, -0.02, 0.96);
+    horn.rotation.y = -side * 0.18;
+    manta.add(horn);
+  }
+
+  // Luminous bioluminescent dorsal chevron markings
+  const markGeo = registry.track(new THREE.BoxGeometry(0.14, 0.02, 0.62));
+  for (const side of [-1, 1]) {
+    const mark = new THREE.Mesh(markGeo, bioRimMat);
+    mark.position.set(side * 0.24, 0.13, 0.22);
+    mark.rotation.y = side * 0.34;
+    manta.add(mark);
+  }
+
+  // Articulated 2-segment swept delta pectoral wings (phase-delayed undulation wave!)
+  const makeWingSegment = (isOuter: boolean): THREE.BufferGeometry => {
+    const sh = new THREE.Shape();
+    if (!isOuter) {
+      sh.moveTo(0, 0.62);
+      sh.lineTo(0.86, 0.26);
+      sh.lineTo(0.86, -0.34);
+      sh.lineTo(0, -0.56);
+    } else {
+      sh.moveTo(0, 0.26);
+      sh.lineTo(0.92, -0.22);
+      sh.lineTo(0.76, -0.44);
+      sh.lineTo(0, -0.34);
+    }
+    sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, {
+      depth: isOuter ? 0.045 : 0.085,
+      bevelEnabled: true,
+      bevelThickness: 0.018,
+      bevelSize: 0.018,
+      bevelSegments: 1,
+    });
+    g.rotateX(-Math.PI / 2);
+    return registry.track(g);
+  };
+
+  const innerWingGeo = makeWingSegment(false);
+  const outerWingGeo = makeWingSegment(true);
+  const wingRimGeo = registry.track(new THREE.BoxGeometry(0.88, 0.024, 0.055));
+
+  const buildWing = (side: -1 | 1) => {
+    const innerPivot = new THREE.Group();
+    innerPivot.position.set(side * 0.42, 0.0, 0.05);
+
+    const innerMesh = new THREE.Mesh(innerWingGeo, dorsalMat);
+    if (side === -1) innerMesh.scale.x = -1;
+    innerPivot.add(innerMesh);
+
+    const innerRim = new THREE.Mesh(wingRimGeo, bioRimMat);
+    innerRim.position.set(side * 0.42, 0.065, 0.44);
+    innerRim.rotation.y = side * 0.4;
+    innerPivot.add(innerRim);
+
+    const outerPivot = new THREE.Group();
+    outerPivot.position.set(side * 0.84, 0.0, -0.02);
+    const outerMesh = new THREE.Mesh(outerWingGeo, dorsalMat);
+    if (side === -1) outerMesh.scale.x = -1;
+    outerPivot.add(outerMesh);
+
+    innerPivot.add(outerPivot);
+    manta.add(innerPivot);
+    return { innerPivot, outerPivot };
+  };
+
+  const leftWing = buildWing(-1);
+  const rightWing = buildWing(1);
+
+  // Slender whip tail
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.0, -0.74);
+  const tailGeo = registry.track(new THREE.ConeGeometry(0.055, 1.55, 7));
+  tailGeo.rotateX(-Math.PI / 2);
+  tailGeo.translate(0, 0, -0.775);
+  const tailMesh = new THREE.Mesh(tailGeo, dorsalMat);
+  tailPivot.add(tailMesh);
+  manta.add(tailPivot);
+
+  manta.scale.setScalar(0.92);
+
+  return {
+    group: manta,
+    leftInnerWing: leftWing.innerPivot,
+    leftOuterWing: leftWing.outerPivot,
+    rightInnerWing: rightWing.innerPivot,
+    rightOuterWing: rightWing.outerPivot,
+    tailPivot,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Secondary Living Environment Actor #2: Bioluminescent Pelagic Jellyfish Bloom
+// ---------------------------------------------------------------------------
+
+interface JellyfishActor {
+  readonly group: THREE.Group;
+  readonly bellGroup: THREE.Group;
+  readonly tentaclePivot: THREE.Group;
+  readonly baseX: number;
+  readonly baseY: number;
+  readonly baseZ: number;
+  readonly phase: number;
+  readonly pulseSpeed: number;
+  readonly scale: number;
+}
+
+function createJellyfishBellGeometry(): THREE.BufferGeometry {
+  // Translucent scalloped pelagic medusa umbrella bell (bottom -> top for crisp outward normals!)
+  const profile = [
+    new THREE.Vector2(0.45, -0.04),
+    new THREE.Vector2(0.51, 0.0),
+    new THREE.Vector2(0.47, 0.16),
+    new THREE.Vector2(0.36, 0.34),
+    new THREE.Vector2(0.18, 0.44),
+    new THREE.Vector2(0.01, 0.46),
+  ];
+  const geo = new THREE.LatheGeometry(profile, 16);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildPelagicJellyfishBloom(registry: DisposableRegistry): {
+  readonly group: THREE.Group;
+  readonly actors: readonly JellyfishActor[];
+} {
+  const bloomGroup = new THREE.Group();
+  bloomGroup.name = 'pelagic-jellyfish-bloom';
+
+  const bellGeo = registry.track(createJellyfishBellGeometry());
+  const coreGeo = registry.track(new THREE.SphereGeometry(0.18, 10, 8));
+  const rimGeo = registry.track(new THREE.TorusGeometry(0.48, 0.028, 6, 20));
+  rimGeo.rotateX(Math.PI / 2);
+
+  // Shared graceful sinuous tentacle geometry (3 outer + 3 inner trailing arms)
+  const tentacleGeos: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 6; k++) {
+    const angle = (k / 6) * Math.PI * 2;
+    const r = k % 2 === 0 ? 0.28 : 0.14;
+    const len = k % 2 === 0 ? 1.18 : 0.92;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(angle) * r, 0.02, Math.sin(angle) * r),
+      new THREE.Vector3(Math.cos(angle + 0.35) * (r * 0.85), -len * 0.38, Math.sin(angle + 0.35) * (r * 0.85)),
+      new THREE.Vector3(Math.cos(angle - 0.25) * (r * 0.6), -len * 0.72, Math.sin(angle - 0.25) * (r * 0.6)),
+      new THREE.Vector3(Math.cos(angle + 0.15) * (r * 0.35), -len, Math.sin(angle + 0.15) * (r * 0.35)),
+    ]);
+    tentacleGeos.push(registry.track(new THREE.TubeGeometry(curve, 10, k % 2 === 0 ? 0.017 : 0.024, 5, false)));
+  }
+
+  const specs: ReadonlyArray<{
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly bellHex: string;
+    readonly glowHex: string;
+    readonly phase: number;
+    readonly speed: number;
+    readonly scale: number;
+  }> = [
+    { x: 8.4, y: 1.85, z: -3.1, bellHex: '#22d3ee', glowHex: '#67e8f9', phase: 0.4, speed: 1.85, scale: 1.05 },
+    { x: 9.6, y: 2.35, z: 3.4, bellHex: '#818cf8', glowHex: '#a5f3fc', phase: 2.1, speed: 1.62, scale: 0.92 },
+    { x: -8.6, y: 2.05, z: -2.0, bellHex: '#2dd4bf', glowHex: '#5eead4', phase: 3.7, speed: 1.95, scale: 1.0 },
+    { x: -7.6, y: 2.55, z: 5.1, bellHex: '#38bdf8', glowHex: '#bae6fd', phase: 5.0, speed: 1.72, scale: 0.86 },
+    { x: 2.8, y: 1.45, z: 6.4, bellHex: '#34d399', glowHex: '#6ee7b7', phase: 1.3, speed: 2.05, scale: 0.88 },
+  ];
+
+  const actors: JellyfishActor[] = [];
+  for (let i = 0; i < specs.length; i++) {
+    const sp = specs[i];
+    const bellMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: sp.bellHex,
+        emissive: new THREE.Color(sp.bellHex),
+        emissiveIntensity: 0.72,
+        roughness: 0.18,
+        metalness: 0.08,
+        transparent: true,
+        opacity: 0.56,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const glowMat = registry.track(
+      new THREE.MeshBasicMaterial({
+        color: sp.glowHex,
+        transparent: true,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    const tentacleMat = registry.track(
+      new THREE.MeshBasicMaterial({
+        color: sp.glowHex,
+        transparent: true,
+        opacity: 0.54,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+
+    const g = new THREE.Group();
+    const safeY = Math.min(
+      WATER_SURFACE_Y - 0.95,
+      Math.max(sampleBathymetryWorldY(sp.x, sp.z) + 1.35, sp.y),
+    );
+    g.position.set(sp.x, safeY, sp.z);
+    g.scale.setScalar(sp.scale);
+
+    const bellGroup = new THREE.Group();
+    const bellMesh = new THREE.Mesh(bellGeo, bellMat);
+    bellMesh.renderOrder = 4;
+    const coreMesh = new THREE.Mesh(coreGeo, glowMat);
+    coreMesh.position.y = 0.2;
+    coreMesh.scale.set(1.0, 0.78, 1.0);
+    coreMesh.renderOrder = 4;
+    const rimMesh = new THREE.Mesh(rimGeo, glowMat);
+    rimMesh.position.y = 0.01;
+    rimMesh.renderOrder = 4;
+    bellGroup.add(bellMesh, coreMesh, rimMesh);
+
+    const tentaclePivot = new THREE.Group();
+    for (let k = 0; k < tentacleGeos.length; k++) {
+      const tMesh = new THREE.Mesh(tentacleGeos[k], tentacleMat);
+      tMesh.renderOrder = 4;
+      tentaclePivot.add(tMesh);
+    }
+
+    g.add(bellGroup, tentaclePivot);
+    bloomGroup.add(g);
+
+    actors.push({
+      group: g,
+      bellGroup,
+      tentaclePivot,
+      baseX: sp.x,
+      baseY: safeY,
+      baseZ: sp.z,
+      phase: sp.phase,
+      pulseSpeed: sp.speed,
+      scale: sp.scale,
+    });
+  }
+
+  return { group: bloomGroup, actors };
+}
+
+// ---------------------------------------------------------------------------
+// Main Modular Living Subsea Actors Builder (100% Domain-Authentic Non-Human)
 // ---------------------------------------------------------------------------
 
 export function buildLivingSubseaActors(
@@ -947,20 +989,41 @@ export function buildLivingSubseaActors(
   const rootGroup = new THREE.Group();
   rootGroup.name = 'meridian-living-subsea-actors';
 
-  // 1. Surface Vessel ROV Control Pod + Sculpted 3D Pilot Officer
-  const pilotPod = buildPilotControlPod(shared, registry);
-  // Placed cleanly on the right pelagic surface shelf overlooking the Red Sea trench & ROV
-  const podBasePos = new THREE.Vector3(9.45, WATER_SURFACE_Y + 0.04, 2.35);
-  const podBaseYaw = 0.42;
-  pilotPod.group.position.copy(podBasePos);
-  pilotPod.group.rotation.y = podBaseYaw;
-  rootGroup.add(pilotPod.group);
-
-  // 2. Upgraded Deep-Sea Work-Class ROV ("Triton ROV-07")
+  // 1. Upgraded Deep-Sea Work-Class ROV ("Triton ROV-07")
   const triton = buildTritonRov07(shared, registry);
   rootGroup.add(triton.group);
 
-  // 3. Target Spliceable Optical Repeater + Cyan-Gold Fusion Splice Arc + Emerald Clearance Halo
+  // 2. Autonomous Cable-Inspection AUV Torpedo ("AUV-Meridian-04") + Multibeam Sonar & USBL Rings
+  const auv = buildInspectionAuv(shared, registry);
+  rootGroup.add(auv.group, auv.seabedScanGroup);
+  for (let i = 0; i < auv.acousticRings.length; i++) {
+    rootGroup.add(auv.acousticRings[i]);
+  }
+
+  // Smooth closed AUV inspection spline gliding in 3/4 profile across the starboard emerald DWDM corridor
+  const auvWaypointsXZ: ReadonlyArray<readonly [number, number]> = [
+    [1.6, -2.9],
+    [4.4, -2.0],
+    [7.2, -0.4],
+    [8.2, 2.4],
+    [5.8, 3.8],
+    [3.1, 1.4],
+    [1.8, -0.8],
+  ];
+  const auvCurvePts: THREE.Vector3[] = auvWaypointsXZ.map(([x, z]) => {
+    const y = Math.min(WATER_SURFACE_Y - 1.35, Math.max(sampleBathymetryWorldY(x, z) + 2.25, 1.5));
+    return new THREE.Vector3(x, y, z);
+  });
+  const auvPatrolCurve = new THREE.CatmullRomCurve3(auvCurvePts, true, 'catmullrom', 0.5);
+
+  // 3. Secondary Living Environment Actors: Deep-Sea Pelagic Manta Ray & Bioluminescent Jellyfish
+  const manta = buildPelagicMantaRay(registry);
+  rootGroup.add(manta.group);
+
+  const jellyfishBloom = buildPelagicJellyfishBloom(registry);
+  rootGroup.add(jellyfishBloom.group);
+
+  // 4. Target Spliceable Optical Repeater + Cyan-Gold Fusion Splice Arc + Emerald Clearance Halo
   const spliceTargetGroup = new THREE.Group();
   spliceTargetGroup.name = 'active-splice-repeater-node';
   rootGroup.add(spliceTargetGroup);
@@ -978,7 +1041,7 @@ export function buildLivingSubseaActors(
   coneB.position.z = -0.89;
   spliceTargetGroup.add(targetBody, coneF, coneB);
 
-  // Optical Fusion Splice Arc Assembly (ZERO PointLights — blazing unobstructed cyan-gold weld arc!)
+  // Optical Fusion Splice Arc Assembly (ZERO PointLights — blazing cyan-gold 1550 nm weld arc!)
   const spliceArcGroup = new THREE.Group();
   spliceArcGroup.position.set(0, 0.56, 0);
   spliceTargetGroup.add(spliceArcGroup);
@@ -1061,7 +1124,7 @@ export function buildLivingSubseaActors(
   repHaloInner.renderOrder = 5;
   repeaterHaloGroup.add(repHaloOuter, repHaloInner);
 
-  // 4. High-Speed Emerald Optical-Signal Packets Racing Along Armored Subsea Fiber (1 draw call!)
+  // 5. High-Speed Emerald Optical-Signal Packets Racing Along Armored Subsea Fiber (1 draw call!)
   const packetCount = 32;
   const packetGeo = registry.track(new THREE.CapsuleGeometry(0.11, 0.72, 4, 8));
   const packetMat = registry.track(
@@ -1077,7 +1140,7 @@ export function buildLivingSubseaActors(
   packetInstanced.renderOrder = 5;
   rootGroup.add(packetInstanced);
 
-  // 5. Bioluminescent Abyssal Fish School Gliding Calmly Past (1 draw call — luminous electric aqua!)
+  // 6. Bioluminescent Abyssal Fish School Gliding Calmly Past Left Cobalt Flank (1 draw call!)
   const fishCount = 18;
   const fishGeo = registry.track(createAbyssalFishGeometry());
   const fishMat = registry.track(
@@ -1096,81 +1159,23 @@ export function buildLivingSubseaActors(
   if (fishInstanced.instanceColor) fishInstanced.instanceColor.needsUpdate = true;
   rootGroup.add(fishInstanced);
 
-  // 6. Telemetry Uplink Arc linking Surface ROV Control Pod <-> CS Rene Descartes
-  const uplinkMat = registry.track(
-    new THREE.MeshBasicMaterial({
-      color: '#22d3ee',
-      transparent: true,
-      opacity: 0.55,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }),
-  );
-  let uplinkMesh: THREE.Mesh | null = null;
-  let lastUplinkSig = '';
-  registry.track({
-    dispose: () => {
-      if (uplinkMesh) {
-        uplinkMesh.geometry.dispose();
-        uplinkMesh = null;
-      }
-    },
-  });
-
   // Pre-allocated zero-allocation scratch objects for update()
   const upAxis = new THREE.Vector3(0, 1, 0);
   const forwardAxis = new THREE.Vector3(0, 0, 1);
-  const tmpColor = new THREE.Color();
   const colorCyan = new THREE.Color('#22d3ee');
   const colorGold = new THREE.Color('#fbbf24');
   const colorEmerald = new THREE.Color('#34d399');
   const colorBrightEmerald = new THREE.Color('#6ee7b7');
+  const colorAqua = new THREE.Color('#67e8f9');
+  const tmpColor = new THREE.Color();
   const tmpVec = new THREE.Vector3();
   const tmpTan = new THREE.Vector3();
-  const tmpPodSatWorld = new THREE.Vector3();
-  const tmpShipMastWorld = new THREE.Vector3();
-  const tmpMid = new THREE.Vector3();
+  const tmpAuvPos = new THREE.Vector3();
+  const tmpAuvTan = new THREE.Vector3();
+  const tmpShipHydro = new THREE.Vector3();
   const tmpQuat = new THREE.Quaternion();
   const tmpEuler = new THREE.Euler();
-  const tmpUplinkPts = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const controlPodAnchorWorld = new THREE.Vector3(podBasePos.x, podBasePos.y + 2.2, podBasePos.z);
-
-  const rebuildUplinkIfDirty = (shipPos: THREE.Vector3, shipHeading: number, podY: number): void => {
-    const sig = `${shipPos.x.toFixed(1)},${shipPos.z.toFixed(1)},${shipHeading.toFixed(2)}`;
-    if (sig === lastUplinkSig && uplinkMesh) return;
-    lastUplinkSig = sig;
-
-    const sinP = Math.sin(podBaseYaw);
-    const cosP = Math.cos(podBaseYaw);
-    tmpPodSatWorld.set(
-      podBasePos.x + pilotPod.satcomLocalPos.x * cosP + pilotPod.satcomLocalPos.z * sinP,
-      podY + pilotPod.satcomLocalPos.y,
-      podBasePos.z - pilotPod.satcomLocalPos.x * sinP + pilotPod.satcomLocalPos.z * cosP,
-    );
-
-    const sinS = Math.sin(shipHeading);
-    const cosS = Math.cos(shipHeading);
-    tmpShipMastWorld.set(
-      shipPos.x + 1.05 * sinS,
-      WATER_SURFACE_Y + 2.55,
-      shipPos.z + 1.05 * cosS,
-    );
-
-    tmpMid.lerpVectors(tmpPodSatWorld, tmpShipMastWorld, 0.5);
-    tmpMid.y += 1.45;
-
-    tmpUplinkPts[0].copy(tmpPodSatWorld);
-    tmpUplinkPts[1].copy(tmpMid);
-    tmpUplinkPts[2].copy(tmpShipMastWorld);
-    const nextGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tmpUplinkPts), 22, 0.035, 6, false);
-    if (uplinkMesh) {
-      uplinkMesh.geometry.dispose();
-      uplinkMesh.geometry = nextGeo;
-    } else {
-      uplinkMesh = new THREE.Mesh(nextGeo, uplinkMat);
-      rootGroup.add(uplinkMesh);
-    }
-  };
+  const auvAnchorWorld = new THREE.Vector3(3.6, 1.75, -1.6);
 
   // Pre-seed per-fish deterministic orbit offsets (zero allocations in rAF!)
   const fishPhaseOffsets = new Float32Array(fishCount);
@@ -1185,6 +1190,10 @@ export function buildLivingSubseaActors(
   }
 
   let thrusterAngle = 0;
+  let auvProgressU = 0.06; // Starts gliding in crisp 3/4 side-profile across starboard emerald corridor beside ship!
+  let auvPropAngle = 0;
+  let auvAcousticPhase = 0;
+  let mantaPhase = 1.65;
 
   const update = (
     dt: number,
@@ -1193,70 +1202,19 @@ export function buildLivingSubseaActors(
     faultPos: THREE.Vector3,
     faultTangent: THREE.Vector3,
     shipPos: THREE.Vector3,
-    shipHeading: number,
+    _shipHeading: number,
     heroCurve: THREE.CatmullRomCurve3,
     secondaryCurves: readonly THREE.CatmullRomCurve3[],
     scratch: StageScratchPool,
     outRovWorldPos: THREE.Vector3,
   ): void => {
-    // 1. Animate Surface ROV Control Pod buoyant swell & Pilot Officer!
-    const podSwellY = Math.sin(elapsedSec * 1.45 + 0.8) * 0.075;
-    pilotPod.group.position.set(podBasePos.x, podBasePos.y + podSwellY, podBasePos.z);
-    pilotPod.group.rotation.set(
-      Math.cos(elapsedSec * 1.15) * 0.018,
-      podBaseYaw,
-      Math.sin(elapsedSec * 1.3) * 0.022,
-    );
-    controlPodAnchorWorld.set(podBasePos.x, podBasePos.y + 2.25 + podSwellY, podBasePos.z);
-
-    // Pilot breathing, lean, head scan & twin-arm joystick choreography
-    pilotPod.torsoPivot.position.y = 1.08 + pose.pilotTorsoBreath * 0.026;
-    pilotPod.torsoPivot.rotation.x = pose.pilotTorsoLean;
-    pilotPod.headPivot.rotation.set(
-      pose.pilotHeadPitch,
-      pose.pilotHeadYaw,
-      Math.sin(elapsedSec * 0.7) * 0.03,
-    );
-
-    pilotPod.leftStickPivot.rotation.set(pose.pilotJoystickLeftZ, 0, -pose.pilotJoystickLeftX);
-    pilotPod.rightStickPivot.rotation.set(pose.pilotJoystickRightZ, 0, -pose.pilotJoystickRightX);
-
-    pilotPod.leftArmPivot.rotation.set(
-      pose.pilotJoystickLeftZ * 0.35,
-      pose.pilotJoystickLeftX * 0.28,
-      0,
-    );
-    pilotPod.rightArmPivot.rotation.set(
-      pose.pilotJoystickRightZ * 0.35,
-      pose.pilotJoystickRightX * 0.28,
-      0,
-    );
-
-    // Console & Clearance Halo lighting transitions (ZERO PointLights!)
-    tmpColor.set(pose.consoleAccentHex);
-    pilotPod.consoleGlowMat.color.copy(tmpColor);
-    pilotPod.beaconMat.color.copy(tmpColor);
-    uplinkMat.color.copy(tmpColor);
-    uplinkMat.opacity = 0.42 + pose.otdrPulseIntensity * 0.35;
-
-    if (pose.emeraldClearanceHalo > 0.05) {
-      pilotPod.clearanceHaloMat.color.copy(colorEmerald).lerp(colorBrightEmerald, 0.35);
-      pilotPod.clearanceHaloMat.opacity = 0.38 + pose.emeraldClearanceHalo * 0.6;
-    } else {
-      pilotPod.clearanceHaloMat.color.copy(tmpColor);
-      pilotPod.clearanceHaloMat.opacity = 0.35 + Math.sin(elapsedSec * 3.0) * 0.1;
-    }
-
-    rebuildUplinkIfDirty(shipPos, shipHeading, podBasePos.y);
-
-    // 2. Position Target Optical Repeater Node along hero Bab el-Mandeb cable
+    // 1. Position Target Optical Repeater Node along hero Bab el-Mandeb cable
     spliceTargetGroup.position.copy(faultPos);
     spliceTargetGroup.position.y += 0.14;
     tmpQuat.setFromUnitVectors(forwardAxis, faultTangent);
     spliceTargetGroup.quaternion.copy(tmpQuat);
 
-    // 3. Position & Animate Deep-Sea Triton ROV-07 along Umbilical Descent Corridor
-    // Offset slightly back-left from faultPos so dual claws reach FORWARD into unobstructed view of splice arc!
+    // 2. Position & Animate Upgraded Dual-Arm Triton ROV-07 along Umbilical Descent Corridor
     const rovTopY = WATER_SURFACE_Y - 1.25;
     const rovSpliceY = faultPos.y + 1.46;
     const depth = pose.rovDepthFraction;
@@ -1269,7 +1227,6 @@ export function buildLivingSubseaActors(
     outRovWorldPos.set(rx, ry, rz);
     triton.group.position.copy(outRovWorldPos);
 
-    // Keep ROV facing cleanly forward toward the faulted optical repeater & splice arc
     const rovYaw = Math.atan2(faultPos.x - rx, faultPos.z - rz);
     triton.group.rotation.set(
       pose.phase === 'CABLE_SPLICE' ? 0.14 : Math.sin(elapsedSec * 1.4) * 0.03,
@@ -1277,13 +1234,40 @@ export function buildLivingSubseaActors(
       Math.cos(elapsedSec * 1.2) * 0.03,
     );
 
-    // Spin all 4 ducted thruster propellers smoothly
+    // Spin all 4 ducted thruster propellers + animate cavitation vortex plumes (zero alloc!)
     thrusterAngle += dt * pose.thrusterRpmRadPerSec;
     for (let i = 0; i < triton.thrusterRotors.length; i++) {
       triton.thrusterRotors[i].rotation.z = thrusterAngle * (i % 2 === 0 ? 1 : -1);
     }
 
-    // Animate volumetric twin cyan spotlights & strobe beacon (soften haze slightly during Cable Splice so golden weld arc pops!)
+    triton.cavitationMat.opacity = 0.48 * pose.cavitationIntensity;
+    let cavIdx = 0;
+    for (let t = 0; t < triton.thrusterOrigins.length; t++) {
+      const [ox, oy, oz, ryThr] = triton.thrusterOrigins[t];
+      const exhaustDirX = -Math.sin(ryThr);
+      const exhaustDirZ = -Math.cos(ryThr);
+      for (let k = 0; k < ROV_VORTEX_PER_THRUSTER; k++) {
+        const u = (elapsedSec * (0.95 + pose.thrusterRpmRadPerSec * 0.08) + k / ROV_VORTEX_PER_THRUSTER + t * 0.17) % 1.0;
+        const dist = 0.22 + u * 1.35;
+        const swirl = elapsedSec * 5.2 + k * 1.3 + t;
+        const spread = u * 0.12;
+        scratch.vec3A.set(
+          ox + exhaustDirX * dist + Math.cos(swirl) * spread,
+          oy + Math.sin(swirl) * spread + u * 0.16,
+          oz + exhaustDirZ * dist,
+        );
+        tmpEuler.set(0, ryThr, swirl * (t % 2 === 0 ? 1 : -1), 'YXZ');
+        scratch.quatA.setFromEuler(tmpEuler);
+        const ringScale = (0.45 + u * 1.15) * (1 - u * 0.45) * Math.max(0.35, pose.cavitationIntensity);
+        scratch.vec3B.set(ringScale, ringScale, ringScale);
+        scratch.mat4A.compose(scratch.vec3A, scratch.quatA, scratch.vec3B);
+        triton.cavitationInstanced.setMatrixAt(cavIdx, scratch.mat4A);
+        cavIdx += 1;
+      }
+    }
+    triton.cavitationInstanced.instanceMatrix.needsUpdate = true;
+
+    // Animate volumetric twin cyan spotlights, laser emitter diodes & strobe beacon
     updateVolumetricFieldUniforms(triton.spotlightMat, elapsedSec * 1.35);
     const beamAlpha = pose.phase === 'CABLE_SPLICE' ? 0.24 : 0.36;
     triton.spotlightMat.uniforms.uOpacity.value = beamAlpha * pose.spotlightIntensity;
@@ -1294,26 +1278,181 @@ export function buildLivingSubseaActors(
           ? colorGold
           : colorCyan,
     );
+    triton.laserEmitterMat.color.copy(
+      pose.phase === 'CABLE_SPLICE'
+        ? colorGold
+        : pose.phase === 'OTDR_PING' || pose.phase === 'LINK_LIVE'
+          ? colorBrightEmerald
+          : colorCyan,
+    );
 
-    // Articulate dual titanium manipulator arms & hydraulic repair claws
+    // Articulate dual titanium manipulator arms, wrists & hydraulic repair claws
     const reach = pose.armReach;
     const grip = pose.clawGrip;
     const shoulderPitch = -0.32 - reach * 0.52;
     const shoulderInward = 0.12 + reach * 0.24;
     const elbowFlex = 0.24 + reach * 0.42;
+    const wristRoll = Math.sin(elapsedSec * 2.4) * (pose.phase === 'CABLE_SPLICE' ? 0.22 : 0.08);
     const jawAngle = 0.46 - grip * 0.34;
 
     triton.leftShoulder.rotation.set(shoulderPitch, 0, shoulderInward);
     triton.leftElbow.rotation.set(elbowFlex, 0, 0.18 * reach);
+    triton.leftWrist.rotation.set(0.15 * reach, wristRoll, 0);
     triton.leftJawUpper.rotation.x = -jawAngle;
     triton.leftJawLower.rotation.x = jawAngle;
 
     triton.rightShoulder.rotation.set(shoulderPitch, 0, -shoulderInward);
     triton.rightElbow.rotation.set(elbowFlex, 0, -0.18 * reach);
+    triton.rightWrist.rotation.set(0.15 * reach, -wristRoll, 0);
     triton.rightJawUpper.rotation.x = -jawAngle;
     triton.rightJawLower.rotation.x = jawAngle;
 
-    // 4. Optical Fusion Splice Laser Arc (Phase 2: Cable Splice)
+    // 3. Autonomous Cable-Inspection AUV Torpedo ("AUV-Meridian-04") + Multibeam Sonar Sweep
+    auvProgressU = (auvProgressU + dt * pose.auvSweepSpeed * 0.16) % 1.0;
+    auvPatrolCurve.getPointAt(auvProgressU, tmpAuvPos);
+    auvPatrolCurve.getTangentAt(auvProgressU, tmpAuvTan).normalize();
+
+    const seabedUnderAuvY = sampleBathymetryWorldY(tmpAuvPos.x, tmpAuvPos.z);
+    const cruiseBob = Math.sin(elapsedSec * 1.65) * 0.12;
+    const phaseLift = pose.phase === 'LINK_LIVE' ? 0.32 : 0.0;
+    const auvY = Math.min(
+      WATER_SURFACE_Y - 1.15,
+      Math.max(seabedUnderAuvY + 2.05, tmpAuvPos.y + cruiseBob + phaseLift),
+    );
+    tmpAuvPos.y = auvY;
+    auvAnchorWorld.copy(tmpAuvPos);
+
+    auv.group.position.copy(tmpAuvPos);
+    const auvYaw = Math.atan2(tmpAuvTan.x, tmpAuvTan.z);
+    const auvPitch = -Math.asin(Math.max(-0.4, Math.min(0.4, tmpAuvTan.y))) * 0.55;
+    const auvRoll = Math.sin(elapsedSec * 1.1) * 0.07;
+    auv.group.rotation.set(auvPitch, auvYaw, auvRoll, 'YXZ');
+
+    // Spin shrouded AUV stern propeller & animate trailing cavitation rings
+    auvPropAngle += dt * (12.0 + pose.auvSweepSpeed * 28.0);
+    auv.propRotor.rotation.z = auvPropAngle;
+
+    auv.tailVortexMat.opacity = 0.44 * Math.min(1, 0.55 + pose.auvSweepSpeed * 1.6);
+    for (let k = 0; k < AUV_TAIL_VORTEX_COUNT; k++) {
+      const u = (elapsedSec * (1.2 + pose.auvSweepSpeed * 2.2) + k / AUV_TAIL_VORTEX_COUNT) % 1.0;
+      scratch.vec3A.set(
+        Math.cos(elapsedSec * 6.0 + k) * u * 0.08,
+        Math.sin(elapsedSec * 6.0 + k) * u * 0.08 + u * 0.06,
+        -1.78 - u * 1.65,
+      );
+      tmpEuler.set(0, 0, elapsedSec * 4.5 + k, 'YXZ');
+      scratch.quatA.setFromEuler(tmpEuler);
+      const s = (0.42 + u * 0.95) * (1 - u * 0.45);
+      scratch.vec3B.set(s, s, s);
+      scratch.mat4A.compose(scratch.vec3A, scratch.quatA, scratch.vec3B);
+      auv.tailVortexInstanced.setMatrixAt(k, scratch.mat4A);
+    }
+    auv.tailVortexInstanced.instanceMatrix.needsUpdate = true;
+
+    // Update AUV multibeam sonar fan shader, seabed scan-line bars & USBL acoustic telemetry rings
+    const sonarDepthSpan = Math.max(1.2, Math.min(3.5, auvY - seabedUnderAuvY - 0.15));
+    auv.sonarFanMesh.scale.set(1.0, sonarDepthSpan / 3.15, 1.0);
+    updateVolumetricFieldUniforms(auv.sonarFanMat, elapsedSec * (1.6 + pose.auvSweepSpeed * 2.2));
+    auv.sonarFanMat.uniforms.uOpacity.value = 0.34 * pose.auvSonarIntensity;
+    auv.sonarEdgeMat.opacity = 0.52 * pose.auvSonarIntensity;
+
+    const isEmeraldPhase = pose.phase === 'OTDR_PING' || pose.phase === 'LINK_LIVE';
+    tmpColor.copy(isEmeraldPhase ? colorBrightEmerald : colorAqua);
+    auv.sasStripMat.color.copy(tmpColor);
+    auv.scanLineMat.color.copy(isEmeraldPhase ? colorEmerald : colorCyan);
+    auv.scanLineMat.opacity = (0.58 + 0.25 * Math.sin(elapsedSec * 5.2)) * pose.auvSonarIntensity;
+    auv.strobeMat.color.copy(
+      pose.phase === 'LINK_LIVE'
+        ? colorEmerald
+        : pose.phase === 'CABLE_SPLICE'
+          ? colorGold
+          : Math.sin(elapsedSec * 7.2) > 0
+            ? colorAqua
+            : colorCyan,
+    );
+
+    // Position 3 glowing cyan-emerald multibeam scan bars sweeping directly over the seabed trench
+    auv.seabedScanGroup.position.set(tmpAuvPos.x, seabedUnderAuvY + 0.22, tmpAuvPos.z);
+    auv.seabedScanGroup.rotation.set(0, auvYaw, 0);
+    for (let i = 0; i < auv.scanLineBars.length; i++) {
+      const barSweep = ((elapsedSec * (0.9 + pose.auvSweepSpeed * 1.4) + i * 0.33) % 1.0) * 2.0 - 1.0;
+      const zOff = barSweep * 1.15;
+      auv.scanLineBars[i].position.set(0, 0.04 + Math.abs(barSweep) * 0.05, zOff);
+      auv.scanLineBars[i].scale.set(1.0 - Math.abs(barSweep) * 0.22, 1.0, 1.0);
+    }
+
+    // Rising USBL acoustic telemetry pulse rings traveling from AUV transponder up to CS Rene Descartes
+    auvAcousticPhase = (auvAcousticPhase + dt * pose.auvAcousticPulseRate * 0.55) % 1.0;
+    tmpShipHydro.set(shipPos.x, WATER_SURFACE_Y - 0.25, shipPos.z);
+    for (let i = 0; i < AUV_ACOUSTIC_RING_COUNT; i++) {
+      const u = (auvAcousticPhase + i / AUV_ACOUSTIC_RING_COUNT) % 1.0;
+      tmpVec.lerpVectors(tmpAuvPos, tmpShipHydro, u);
+      tmpVec.y += 0.55 * (1 - u);
+      auv.acousticRings[i].position.copy(tmpVec);
+      const ringScale = 0.55 + u * 2.35;
+      auv.acousticRings[i].scale.setScalar(ringScale);
+      auv.acousticRingMats[i].color.copy(isEmeraldPhase ? colorEmerald : colorCyan);
+      auv.acousticRingMats[i].opacity = Math.sin(u * Math.PI) * 0.44 * pose.auvSonarIntensity;
+    }
+
+    // 4. Deep-Sea Pelagic Manta Ray Gliding Majestically Through Foreground Cobalt Water Column
+    mantaPhase += dt * 0.22 * pose.pelagicGlideRate;
+    const mx = 6.2 + Math.cos(mantaPhase) * 2.9;
+    const mz = 6.1 + Math.sin(mantaPhase * 1.35) * 2.0;
+    const mvx = -Math.sin(mantaPhase) * 2.9;
+    const mvz = Math.cos(mantaPhase * 1.35) * 1.35 * 2.0;
+    const mSeabedY = sampleBathymetryWorldY(mx, mz);
+    const my = Math.min(
+      WATER_SURFACE_Y - 0.95,
+      Math.max(mSeabedY + 1.45, 2.55 + Math.sin(mantaPhase * 2.0) * 0.42),
+    );
+    const mYaw = Math.atan2(mvx, mvz);
+    const mBank = -Math.sin(mantaPhase) * 0.16;
+    const mPitch = -Math.cos(mantaPhase * 2.0) * 0.08;
+
+    manta.group.position.set(mx, my, mz);
+    manta.group.rotation.set(mPitch, mYaw, mBank, 'YXZ');
+
+    // Fluid phase-lagged sinusoidal pectoral wing undulation + graceful whip tail sway
+    const wingBeat = elapsedSec * 2.05 * pose.pelagicGlideRate;
+    const innerWave = Math.sin(wingBeat) * 0.26;
+    const outerWave = Math.sin(wingBeat - 0.88) * 0.34;
+    manta.leftInnerWing.rotation.z = -innerWave;
+    manta.leftOuterWing.rotation.z = -outerWave;
+    manta.rightInnerWing.rotation.z = innerWave;
+    manta.rightOuterWing.rotation.z = outerWave;
+    manta.tailPivot.rotation.y = Math.sin(wingBeat * 0.95) * 0.18;
+    manta.tailPivot.rotation.x = Math.cos(wingBeat * 0.8) * 0.08;
+
+    // 5. Bioluminescent Pelagic Jellyfish Bloom Pulsing Serenely at Mid-Depth
+    for (let i = 0; i < jellyfishBloom.actors.length; i++) {
+      const jf = jellyfishBloom.actors[i];
+      const pulse = Math.sin(elapsedSec * jf.pulseSpeed + jf.phase);
+      const radialExpand = 1.0 + pulse * 0.14;
+      const verticalCompress = 1.0 - pulse * 0.12;
+      jf.bellGroup.scale.set(radialExpand, verticalCompress, radialExpand);
+
+      const swimBob = Math.sin(elapsedSec * jf.pulseSpeed + jf.phase - 0.7) * 0.24;
+      const driftX = Math.sin(elapsedSec * 0.32 + jf.phase) * 0.38;
+      const driftZ = Math.cos(elapsedSec * 0.28 + jf.phase) * 0.34;
+      jf.group.position.set(
+        jf.baseX + driftX,
+        Math.min(WATER_SURFACE_Y - 0.9, jf.baseY + swimBob),
+        jf.baseZ + driftZ,
+      );
+      jf.group.rotation.set(
+        Math.sin(elapsedSec * 0.45 + jf.phase) * 0.12,
+        elapsedSec * 0.14 + jf.phase,
+        Math.cos(elapsedSec * 0.4 + jf.phase) * 0.12,
+      );
+      jf.tentaclePivot.rotation.set(
+        Math.sin(elapsedSec * 1.4 + jf.phase) * 0.16,
+        0,
+        Math.cos(elapsedSec * 1.2 + jf.phase) * 0.16,
+      );
+    }
+
+    // 6. Optical Fusion Splice Laser Arc (Phase 2: Cable Splice)
     const arcVis = pose.spliceArcIntensity > 0.02;
     spliceArcGroup.visible = arcVis;
     if (arcVis) {
@@ -1338,7 +1477,7 @@ export function buildLivingSubseaActors(
       }
     }
 
-    // 5. Radiant Emerald Clearance Halo on Repaired Optical Repeater (Phase 3/4)
+    // 7. Radiant Emerald Clearance Halo on Repaired Optical Repeater (Phase 3/4)
     const haloAlpha = pose.emeraldClearanceHalo;
     repeaterHaloGroup.visible = haloAlpha > 0.03;
     if (repeaterHaloGroup.visible) {
@@ -1349,7 +1488,7 @@ export function buildLivingSubseaActors(
       repHaloInner.rotation.z = elapsedSec * 1.6;
     }
 
-    // 6. High-Speed Emerald Optical-Signal Packets Racing Along Armored Subsea Fiber!
+    // 8. High-Speed Emerald Optical-Signal Packets Racing Along Armored Subsea Fiber!
     packetMat.opacity = 0.35 + pose.otdrPulseIntensity * 0.62;
     const heroPacketCount = 20;
     for (let i = 0; i < packetCount; i++) {
@@ -1358,7 +1497,6 @@ export function buildLivingSubseaActors(
       if (i < heroPacketCount) {
         curve = heroCurve;
         const rawT = (elapsedSec * pose.otdrPulseSpeed + i / heroPacketCount) % 1.0;
-        // During ROV_DIVE (cable still severed), packets bounce back before fault; once spliced, race full length!
         if (pose.phase === 'ROV_DIVE') {
           const leg = (rawT * 2) % 2;
           u = leg < 1 ? leg * 0.33 : (2 - leg) * 0.33;
@@ -1395,18 +1533,16 @@ export function buildLivingSubseaActors(
     packetInstanced.instanceMatrix.needsUpdate = true;
     if (packetInstanced.instanceColor) packetInstanced.instanceColor.needsUpdate = true;
 
-    // 7. Bioluminescent Abyssal Fish School Gliding Smoothly Through Deep-Cobalt Mid-Water Basin
+    // 9. Bioluminescent Abyssal Fish School Gliding Smoothly Through Deep-Cobalt Left Basin
     for (let i = 0; i < fishCount; i++) {
       const t = elapsedSec * 0.36 + 0.9 - fishPhaseOffsets[i];
       const rOff = fishRadialOffsets[i];
       const hOff = fishHeightOffsets[i];
 
-      // Graceful curved ribbon schooling across dark-cobalt foreground water column
       const fx = Math.sin(t) * (5.6 + rOff) - 5.2;
       const fz = Math.cos(t * 1.4) * (2.9 + rOff * 0.4) + 4.8;
       const fy = 1.95 + Math.sin(t * 1.5 + i * 0.35) * 0.55 + hOff;
 
-      // Analytical velocity tangent for crisp swimming heading
       const vx = Math.cos(t) * (5.6 + rOff);
       const vz = -Math.sin(t * 1.4) * 1.4 * (2.9 + rOff * 0.4);
       const vy = Math.cos(t * 1.5 + i * 0.35) * 0.55 * 1.5;
@@ -1427,10 +1563,11 @@ export function buildLivingSubseaActors(
 
   return {
     rootGroup,
-    controlPodGroup: pilotPod.group,
     rovGroup: triton.group,
+    auvGroup: auv.group,
+    mantaGroup: manta.group,
     spliceTargetGroup,
-    controlPodAnchorWorld,
+    auvAnchorWorld,
     update,
   };
 }

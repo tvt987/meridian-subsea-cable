@@ -37,15 +37,17 @@ describe("Project Engineering Dossier — 4 Standalone Bilingual Markdown Docs",
   it("grounds all 4 docs factually in Meridian Subsea domain, Living World ROV & architecture", () => {
     const [overview, guide, arch, skills] = PROJECT_DOCS;
 
-    // 01 Overview: global subsea scale + actors + ROI
+    // 01 Overview: global subsea scale + authentic non-human actors + ROI
     expect(overview.content).toContain("78,660 km");
     expect(overview.content).toContain("Triton ROV-07");
-    expect(overview.content).toContain("ROV Pilot Officer");
+    expect(overview.content).toContain("AUV-Meridian-04");
     expect(overview.content).toContain("CS Rene Descartes");
+    expect(overview.content).not.toContain("ROV Pilot Officer");
 
     // 02 User Guide: 4 Living World phases + Bab el-Mandeb Cut Reroute + DWDM
-    expect(guide.content).toContain("ROV Pilot Officer");
+    expect(guide.content).toContain("AUV-Meridian-04");
     expect(guide.content).toContain("Triton ROV-07");
+    expect(guide.content).not.toContain("ROV Pilot Officer");
     expect(guide.content).toContain("ROV Dive");
     expect(guide.content).toContain("Cable Splice");
     expect(guide.content).toContain("OTDR Ping");

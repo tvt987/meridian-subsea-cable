@@ -1,6 +1,6 @@
 # 02. Hướng Dẫn Sử Dụng / User Guide — Meridian Subsea v4.0
 
-> Tài liệu hướng dẫn từng bước cách vận hành **Meridian Subsea v4.0**: điều khiển sân khấu 3D đáy biển, theo dõi 4 pha tác chiến của **ROV Pilot Officer** & **`Triton ROV-07`**, mô phỏng đứt cáp **Bab el-Mandeb Cut Reroute**, tối ưu công suất **DWDM** và xuất cấu hình mạng quang chuẩn quốc tế.
+> Tài liệu hướng dẫn từng bước cách vận hành **Meridian Subsea v4.0**: điều khiển sân khấu 3D đáy biển, theo dõi 4 pha tác chiến đồng bộ của robot hai tay máy **`Triton ROV-07`**, drone tự hành **`AUV-Meridian-04`** và tàu cáp **`CS Rene Descartes`**, mô phỏng đứt cáp **Bab el-Mandeb Cut Reroute**, tối ưu công suất **DWDM** và xuất cấu hình mạng quang chuẩn quốc tế.
 
 ---
 
@@ -26,10 +26,10 @@ Giao diện được thiết kế theo chuẩn phòng điều hành mạng viễ
 - **Nhấp chọn tuyến cáp (Click Pick):** Ở chế độ `INSPECT`, nhấp vào tuyến cáp để nạp ngân sách quang và hồ sơ PFE của tuyến đó. Ở chế độ `INJECT CUT` (đã kích hoạt ở cột trái), nhấp vào tuyến cáp bất kỳ sẽ lập tức cắt cáp tại vị trí `36%` chiều dài và kích hoạt định tuyến dự phòng.
 
 ### 4 Góc Máy Camera Cài Sẵn (Camera Presets)
-1. **`CUTAWAY` (Mặc định):** Góc nhìn 3/4 toàn cảnh khối cắt địa hình Biển Đỏ / Eo biển Bab el-Mandeb, thấy rõ tàu `CS Rene Descartes`, khoang điều khiển **ROV Pilot Officer**, robot **`Triton ROV-07`** và 4 tuyến cáp bọc đồng dưới đáy biển.
+1. **`CUTAWAY` (Mặc định):** Góc nhìn 3/4 toàn cảnh khối cắt địa hình Biển Đỏ / Eo biển Bab el-Mandeb, thấy rõ tàu `CS Rene Descartes` cùng cần trục chữ A thả cáp rốn, robot **`Triton ROV-07`**, drone tự hành **`AUV-Meridian-04`** quét sonar đa tia, cá đuối manta, sứa phát quang và 4 tuyến cáp bọc đồng dưới đáy biển.
 2. **`GLOBAL`:** Chuyển mượt sang Địa cầu quỹ đạo 3D hiển thị toàn bộ 8 trạm cập bờ CLS và 11 cung cáp DWDM liên lục địa cùng 44 xung photon.
-3. **`ROV_MACRO`:** Phóng cận cảnh dưới nước ngay bên cạnh **`Triton ROV-07`**, quan sát rõ 4 chân vịt ống, cặp cánh tay máy titan, bộ lặp quang và hồ quang hàn sợi quang `1550 nm`.
-4. **`SHIP_DECK`:** Phóng cận cảnh **ROV Pilot Officer** ngồi trong khoang điều khiển mặt biển mở mặt trước, quan sát cử động hai tay trên cần joystick, hai màn hình telemetry và tàu sửa cáp kế bên.
+3. **`ROV_MACRO`:** Phóng cận cảnh dưới nước ngay bên cạnh **`Triton ROV-07`**, quan sát rõ 4 chân vịt ống kèm xoáy nước, cặp cánh tay máy titan, bộ lặp quang và hồ quang hàn sợi quang `1550 nm`.
+4. **`SHIP_DECK` (`Ship & AUV`):** Phóng cận cảnh tàu sửa cáp **`CS Rene Descartes`** với cần trục chữ A và tời thủy lực thả cáp rốn vàng xuống rãnh biển, đồng thời bắt trọn **`AUV-Meridian-04`** lướt dọc tuyến cáp xanh ngọc và quét tia sonar màu cyan xuống đáy biển.
 
 ### 3 Bảng Ánh Sáng & 3 Lớp Hiển Thị (Pelagic Lighting & Overlays)
 - **Ánh sáng (`Lighting`):** `abyssal-cobalt` (xanh cô-ban biển sâu mặc định), `golden-surface` (nắng hoàng hôn mặt biển) và `night-noc` (chế độ trực đêm tương phản cao).
@@ -38,16 +38,16 @@ Giao diện được thiết kế theo chuẩn phòng điều hành mạng viễ
 
 ---
 
-## 3. Chu Trình Tác Chiến Living World 4 Pha / 4-Phase ROV Mission Choreography
+## 3. Chu Trình Tác Chiến Living World 4 Pha / 4-Phase Subsea Robotics Choreography
 
-Tại góc dưới bên phải sân khấu 3D (khi ở chế độ `CUTAWAY`, `ROV_MACRO` hoặc `SHIP_DECK`), thanh **Subsea Mission Bar** cho phép bạn theo dõi tự động (`AUTO`, mỗi pha `7.5s`) hoặc nhấp trực tiếp vào từng pha để khóa và quan sát chi tiết tương tác giữa **ROV Pilot Officer** và **`Triton ROV-07`**:
+Tại góc dưới bên phải sân khấu 3D (khi ở chế độ `CUTAWAY`, `ROV_MACRO` hoặc `SHIP_DECK`), thanh **Subsea Mission Bar** cho phép bạn theo dõi tự động (`AUTO`, mỗi pha `7.5s`) hoặc nhấp trực tiếp vào từng pha để khóa và quan sát chi tiết phối hợp giữa **`Triton ROV-07`**, **`AUV-Meridian-04`** và cần cẩu chữ A của **`CS Rene Descartes`**:
 
 | Bước / Phase | Tên Pha (EN / VI) | Telemetry Hiển Thị | Chuyển Động 3D Đồng Bộ / Live 3D Behavior |
 | :--- | :--- | :--- | :--- |
-| **`01`** | **ROV Dive** / Lặn Robot ROV | `TRITON-07 DESCENT · 2,420 M` | `Triton ROV-07` lặn từ tầng nước giữa xuống rãnh biển sâu với tốc độ chân vịt `13.5 rad/s` và 2 đèn pha cyan công suất cao. **ROV Pilot Officer** điều hướng cần joystick liên tục. Xung quang dội ngược trước vị trí đứt màu đỏ thẫm. |
-| **`02`** | **Cable Splice** / Hàn Nối Cáp Quang | `ARC FUSION WELD · 1550 NM` | `Triton ROV-07` khóa chặt phía trên bộ lặp quang (`depth = 0.985`), vươn tối đa 2 cánh tay titan (`armReach = 1.0`), siết ngàm kẹp thủy lực (`clawGrip >= 0.96`) và phóng hồ quang hàn cyan-vàng rực rỡ kèm 10 tia lửa hàn. Sĩ quan ROV nghiêng người về trước chỉnh vi sai joystick. |
-| **`03`** | **OTDR Ping** / Đo Tín Hiệu OTDR | `COTDR SWEEP · 0.18 dB/km` | `Triton ROV-07` lơ lửng kiểm tra quang học; vùng cảnh báo đứt tắt hẳn; 32 gói tín hiệu quang xanh ngọc phóng hết tốc độ (`otdrPulseSpeed = 0.95`) dọc toàn tuyến cáp để kiểm chứng suy hao `0.18 dB/km`. Sĩ quan ROV đảo mắt kiểm tra hai màn hình telemetry hai bên. |
-| **`04`** | **Link Live** / Thông Tuyến Toàn Cầu | `CLEARANCE HALO · 64QAM UP` | Vòng hào quang xanh ngọc (`Clearance Halo`) sáng rực quanh cả bộ lặp đáy biển và khoang lái mặt biển; `Triton ROV-07` trồi dần về tàu mẹ (`14.8 rad/s`) trong khi Sĩ quan ROV thu cần điều khiển và gật đầu xác nhận thông tuyến `64QAM`. |
+| **`01`** | **ROV Dive** / Lặn Robot ROV | `TRITON-07 DESCENT · AUV SONAR` | `Triton ROV-07` lặn từ tầng nước giữa xuống rãnh biển sâu với tốc độ chân vịt `13.5 rad/s`, xoáy tạo bọt mạnh và 2 đèn pha cyan công suất cao. Cần trục chữ A của `CS Rene Descartes` nghiêng ra ngoài cùng tời thủy lực nhả cáp rốn; **`AUV-Meridian-04`** quét sonar đa tia dọc tuyến cáp. |
+| **`02`** | **Cable Splice** / Hàn Nối Cáp Quang | `ARC FUSION WELD · 1550 NM` | `Triton ROV-07` khóa chặt phía trên bộ lặp quang (`depth = 0.985`), vươn tối đa 2 cánh tay titan (`armReach = 1.0`), siết ngàm kẹp thủy lực (`clawGrip >= 0.96`) và phóng hồ quang hàn cyan-vàng rực rỡ kèm 10 tia lửa hàn. `AUV-Meridian-04` tuần tra chậm giám sát hành lang dự phòng trong khi tời cáp giữ lực căng ổn định. |
+| **`03`** | **OTDR Ping** / Đo Tín Hiệu OTDR | `COTDR SWEEP · AUV VERIFY` | `Triton ROV-07` lơ lửng kiểm tra quang học; vùng cảnh báo đứt tắt hẳn; 32 gói tín hiệu quang xanh ngọc phóng hết tốc độ (`otdrPulseSpeed = 0.95`) dọc toàn tuyến cáp đồng bộ cùng pha tăng tốc kiểm chứng sonar của `AUV-Meridian-04` và chuỗi sóng âm USBL gửi về tàu mẹ. |
+| **`04`** | **Link Live** / Thông Tuyến Toàn Cầu | `CLEARANCE HALO · 64QAM UP` | Vòng hào quang xanh ngọc (`Clearance Halo`) sáng rực quanh bộ lặp đáy biển; cần cẩu chữ A thu góc nghiêng và tời thủy lực cuộn cáp rốn kéo `Triton ROV-07` trồi mượt về tàu mẹ (`14.8 rad/s`) trong khi đàn cá, sứa phát quang và cá đuối manta lượn nhẹ trong cột nước. |
 
 *Mẹo thao tác / Tip:* Nhấn nút `AUTO` bên phải thanh nhiệm vụ để tạm dừng hoặc tiếp tục chu kỳ tự động. Khi bạn chọn thủ công một pha (ví dụ `02 Cable Splice`) rồi chuyển camera sang `ROV_MACRO`, bạn có thể xoay 360 độ quanh mối hàn hồ quang để kiểm tra chi tiết.
 

@@ -55,10 +55,10 @@ Over 95% of intercontinental internet traffic travels across trans-oceanic Space
 
 Sân khấu 3D không phải mô hình tĩnh mà được điều phối liên tục bởi động cơ `SubseaActivityDirector` với các tác nhân cơ khí và sinh học hoạt động đồng bộ:
 
-- **Sĩ Quan Lái Robot ROV (ROV Pilot Officer & Surface Control Pod):** Ngồi trong khoang điều khiển hai thân nổi (catamaran) mở mặt trước ở rìa mặt biển, trang bị tai nghe liên lạc, cặp cần điều khiển phát sáng và hai màn hình telemetry `TRITON ROV-07 // TELEMETRY` dựng bằng `CanvasTexture`. Tư thế nghiêng người, nhịp thở, góc xoay đầu và chuyển động tay khớp cơ học theo từng pha nhiệm vụ, nối sóng SATCOM trực tiếp với tàu sửa cáp.
-- **Robot Lặn Sâu `Triton ROV-07`:** Phao nổi bọt tổng hợp màu vàng an toàn, 4 động cơ đẩy ống hướng xoay ngược chiều liên tục, 2 chùm đèn pha thể tích màu cyan (shader `VolumetricFieldGLSL`), 2 cánh tay máy titan có khớp vai/khuỷu/ngàm kẹp thủy lực thực hiện hàn nối cáp.
-- **Tàu Sửa Cáp `CS Rene Descartes`:** Thân tàu vát mũi có sân đỗ trực thăng, 2 tang cáp bọc đồng giữa boong và cần trục cổng chữ A phía lái thả cáp rốn (umbilical) nối xuống `Triton ROV-07`, nhấp nhô tự nhiên theo sóng Gerstner.
-- **Bộ Lặp Quang Có Thể Hàn Nối & Hệ Sinh Thái Biển Sâu:** Hiệu ứng hồ quang hàn sợi quang cyan-vàng `1550 nm` kèm 10 tia lửa hàn, vòng hào quang xanh ngọc báo thông tuyến (`Clearance Halo`), 32 gói tín hiệu quang tốc độ cao và đàn 18 cá biển sâu phát quang sinh học bơi lượn theo quỹ đạo giải tích mượt mà.
+- **Robot Lặn Sâu Hai Tay Máy `Triton ROV-07`:** Phao nổi bọt tổng hợp màu vàng an toàn, 4 động cơ đẩy ống hướng xoay ngược chiều kèm dòng xoáy tạo bọt (cavitation vortex plumes), 2 chùm đèn pha thể tích màu cyan (shader `VolumetricFieldGLSL`), và 2 cánh tay máy titan có khớp vai/khuỷu/cổ tay cùng đầu phát laser hàn nối cáp quang.
+- **Drone Ngầm Tự Hành `AUV-Meridian-04` (Autonomous Inspection Torpedo):** Thiết bị tự hành dạng ngư lôi sơn vàng-titan lướt dọc hành lang cáp DWDM xanh ngọc, trang bị chân vịt bao ống xoay liên tục, cảm biến sonar tổng hợp hai bên hông, chùm quét sonar đa tia màu cyan chiếu trực tiếp xuống rãnh đáy biển và sóng âm liên lạc USBL nối lên tàu mẹ.
+- **Tàu Sửa Cáp `CS Rene Descartes` & Cần Trục Chữ A Có Tời Thủy Lực:** Thân tàu vát mũi có sân đỗ trực thăng, radar X-Band quay liên tục, 2 tang cáp bọc đồng giữa boong, tang tời thủy lực phía lái và cần trục cổng chữ A nghiêng linh hoạt thả cáp rốn (umbilical) đường cong cubic-Bezier màu vàng nối thẳng xuống `Triton ROV-07`.
+- **Bộ Lặp Quang Có Thể Hàn Nối & Hệ Sinh Thái Biển Sâu Chân Thực:** Hiệu ứng hồ quang hàn sợi quang cyan-vàng `1550 nm` kèm 10 tia lửa hàn, vòng hào quang xanh ngọc báo thông tuyến (`Clearance Halo`), 32 gói tín hiệu quang tốc độ cao, cá đuối manta đại dương vỗ cánh lượn sóng mềm mại, 5 sứa biển sâu phát quang sinh học nhịp nhàng và đàn 18 cá biển sâu.
 
 ---
 

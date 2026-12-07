@@ -52,7 +52,7 @@ export interface SubseaStageSyncState {
 }
 
 export interface PickableHitMetadata {
-  readonly pickType: 'cable' | 'repeater' | 'hub' | 'ship' | 'rov';
+  readonly pickType: 'cable' | 'repeater' | 'hub' | 'ship' | 'rov' | 'auv';
   readonly pickId: string;
   readonly label: string;
   readonly subtitle: string;
@@ -277,6 +277,15 @@ function createEdfaRepeaterGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
+interface CableRepairShipRig {
+  readonly group: THREE.Group;
+  readonly aFramePivot: THREE.Group;
+  readonly sheaveMesh: THREE.Mesh;
+  readonly winchDrum: THREE.Group;
+  readonly radarScanner: THREE.Mesh;
+  readonly deckLampMat: THREE.MeshBasicMaterial;
+}
+
 function buildCableRepairShip(
   hullMat: THREE.MeshStandardMaterial,
   orangeStripeMat: THREE.MeshStandardMaterial,
@@ -286,7 +295,7 @@ function buildCableRepairShip(
   glassMat: THREE.MeshStandardMaterial,
   beaconMat: THREE.MeshBasicMaterial,
   registry: DisposableRegistry,
-): { group: THREE.Group; aFrameAnchorLocal: THREE.Vector3 } {
+): CableRepairShipRig {
   const ship = new THREE.Group();
   ship.name = 'cs-rene-descartes';
 
@@ -388,38 +397,93 @@ function buildCableRepairShip(
   domeR.position.set(0.28, 1.76, 0.9);
   ship.add(domeL, domeR);
 
-  // 3. Twin Midship Armored Subsea Cable Tanks / Drums (copper-wound!)
+  // 3. Twin Midship Armored Subsea Cable Tanks & Active Stern Hydraulic Umbilical Winch
   const drumGeo = registry.track(new THREE.CylinderGeometry(0.46, 0.46, 0.48, 18));
   const drumFwd = new THREE.Mesh(drumGeo, copperMat);
-  drumFwd.position.set(0, 0.72, -0.45);
+  drumFwd.position.set(0, 0.72, -0.35);
   drumFwd.castShadow = true;
   const drumAft = new THREE.Mesh(drumGeo, copperMat);
-  drumAft.position.set(0, 0.72, -1.48);
+  drumAft.position.set(0, 0.72, -1.28);
   drumAft.castShadow = true;
   ship.add(drumFwd, drumAft);
 
-  // 4. Sculpted Aft A-Frame Gantry Crane straddling the stern ROV launch chute
-  const legGeo = registry.track(new THREE.CylinderGeometry(0.065, 0.085, 1.75, 8));
-  const legL = new THREE.Mesh(legGeo, orangeStripeMat);
-  legL.position.set(-0.62, 1.24, -2.58);
-  legL.rotation.z = -0.18;
-  legL.rotation.x = -0.22;
-  const legR = new THREE.Mesh(legGeo, orangeStripeMat);
-  legR.position.set(0.62, 1.24, -2.58);
-  legR.rotation.z = 0.18;
-  legR.rotation.x = -0.22;
-  const beamGeo = registry.track(new THREE.BoxGeometry(1.1, 0.12, 0.16));
-  const topBeam = new THREE.Mesh(beamGeo, orangeStripeMat);
-  topBeam.position.set(0, 2.02, -2.76);
-  ship.add(legL, legR, topBeam);
+  // Active Stern Hydraulic Umbilical Winch Drum (spins smoothly as umbilical pays out / reels in)
+  const winchBaseGeo = registry.track(new THREE.BoxGeometry(1.16, 0.22, 0.56));
+  const winchBase = new THREE.Mesh(winchBaseGeo, hullMat);
+  winchBase.position.set(0, 0.68, -2.02);
+  ship.add(winchBase);
 
-  // Masthead nav beacon
+  const winchDrum = new THREE.Group();
+  winchDrum.position.set(0, 0.92, -2.02);
+  const winchBarrelGeo = registry.track(new THREE.CylinderGeometry(0.24, 0.24, 0.76, 16));
+  winchBarrelGeo.rotateZ(Math.PI / 2);
+  const winchBarrel = new THREE.Mesh(winchBarrelGeo, copperMat);
+  const winchFlangeGeo = registry.track(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 16));
+  winchFlangeGeo.rotateZ(Math.PI / 2);
+  const flangeL = new THREE.Mesh(winchFlangeGeo, titaniumMat);
+  flangeL.position.x = -0.39;
+  const flangeR = new THREE.Mesh(winchFlangeGeo, titaniumMat);
+  flangeR.position.x = 0.39;
+  const winchRibGeo = registry.track(new THREE.BoxGeometry(0.74, 0.06, 0.52));
+  const winchRib = new THREE.Mesh(winchRibGeo, orangeStripeMat);
+  winchDrum.add(winchBarrel, flangeL, flangeR, winchRib);
+  ship.add(winchDrum);
+
+  // 4. Articulated Aft A-Frame Gantry Crane + Hydraulic Rams + Hanging Umbilical Sheave Block
+  const aFramePivot = new THREE.Group();
+  aFramePivot.position.set(0, 0.66, -2.48);
+
+  const legGeo = registry.track(new THREE.CylinderGeometry(0.068, 0.092, 1.88, 10));
+  const legL = new THREE.Mesh(legGeo, orangeStripeMat);
+  legL.position.set(-0.56, 0.92, 0);
+  legL.rotation.z = -0.16;
+  const legR = new THREE.Mesh(legGeo, orangeStripeMat);
+  legR.position.set(0.56, 0.92, 0);
+  legR.rotation.z = 0.16;
+
+  // Hydraulic luffing rams bracing the A-frame legs
+  const ramGeo = registry.track(new THREE.CylinderGeometry(0.04, 0.048, 0.95, 8));
+  const ramL = new THREE.Mesh(ramGeo, titaniumMat);
+  ramL.position.set(-0.62, 0.44, 0.32);
+  ramL.rotation.x = 0.58;
+  const ramR = new THREE.Mesh(ramGeo, titaniumMat);
+  ramR.position.set(0.62, 0.44, 0.32);
+  ramR.rotation.x = 0.58;
+
+  const beamGeo = registry.track(new THREE.BoxGeometry(1.16, 0.14, 0.18));
+  const topBeam = new THREE.Mesh(beamGeo, orangeStripeMat);
+  topBeam.position.set(0, 1.84, 0);
+
+  // Luminous stern gantry work-lamp strip (emissive MeshBasicMaterial, ZERO PointLights!)
+  const deckLampMat = registry.track(new THREE.MeshBasicMaterial({ color: '#22d3ee' }));
+  const deckLampGeo = registry.track(new THREE.BoxGeometry(0.82, 0.055, 0.06));
+  const deckLamp = new THREE.Mesh(deckLampGeo, deckLampMat);
+  deckLamp.position.set(0, 1.76, -0.1);
+
+  // Hanging umbilical payout sheave pulley block (exact anchor of golden cubic-Bezier umbilical!)
+  const sheaveGeo = registry.track(new THREE.TorusGeometry(0.14, 0.042, 8, 14));
+  sheaveGeo.rotateY(Math.PI / 2);
+  const sheaveMesh = new THREE.Mesh(sheaveGeo, titaniumMat);
+  sheaveMesh.position.set(0, 1.62, -0.02);
+
+  aFramePivot.add(legL, legR, ramL, ramR, topBeam, deckLamp, sheaveMesh);
+  aFramePivot.rotation.x = -0.28;
+  ship.add(aFramePivot);
+
+  // Spinning Masthead X-Band Radar Scanner & Nav Beacon
+  const radarGeo = registry.track(new THREE.BoxGeometry(0.68, 0.055, 0.085));
+  const radarScanner = new THREE.Mesh(radarGeo, superMat);
+  radarScanner.position.set(0, 2.46, 1.05);
+  ship.add(radarScanner);
+
   const navLightGeo = registry.track(new THREE.SphereGeometry(0.07, 8, 8));
   const navLight = new THREE.Mesh(navLightGeo, beaconMat);
-  navLight.position.set(0, 2.6, 1.05);
+  navLight.position.set(0, 2.62, 1.05);
   ship.add(navLight);
 
-  return { group: ship, aFrameAnchorLocal: new THREE.Vector3(0, 1.94, -2.76) };
+  ship.scale.setScalar(1.18);
+
+  return { group: ship, aFramePivot, sheaveMesh, winchDrum, radarScanner, deckLampMat };
 }
 
 function buildDraggedShipAnchor(ironMat: THREE.MeshStandardMaterial, registry: DisposableRegistry): THREE.Group {
@@ -967,8 +1031,8 @@ export function buildMeridianSubseaScene(
     });
   }
 
-  // 1.9 Sculpted Cable-Repair Vessel CS Rene Descartes + Deep-Sea ROV + Umbilical + Severed Fault
-  const { group: shipGroup, aFrameAnchorLocal } = buildCableRepairShip(
+  // 1.9 Sculpted Cable-Repair Vessel CS Rene Descartes + Articulated A-Frame Winch + Deep-Sea Robotics
+  const shipRig = buildCableRepairShip(
     obsidianFrameMat,
     marineOrangeMat,
     superWhiteMat,
@@ -978,17 +1042,18 @@ export function buildMeridianSubseaScene(
     beaconGoldMat,
     registry,
   );
+  const shipGroup = shipRig.group;
   shipGroup.userData.pickMeta = {
     pickType: 'ship',
     pickId: 'CS-RENE-DESCARTES',
     label: 'CS Rene Descartes',
-    subtitle: 'Orange Marine Cable-Lay & Repair Vessel',
+    subtitle: 'Orange Marine Cable-Lay & A-Frame Winch Vessel',
     worldPos: [0, WATER_SURFACE_Y + 1.6, 0],
   } satisfies PickableHitMetadata;
   pickTargets.push(shipGroup);
   cutawayGroup.add(shipGroup);
 
-  // 1.10 Wave 18 Living World Actors: ROV Pilot Control Pod, Triton ROV-07, Splice Arc, Emerald Pulses & Abyssal Fish
+  // 1.10 Wave 21A Non-Human Living Subsea Actors: Triton ROV-07, AUV-Meridian-04, Pelagic Manta, Jellyfish & Fish
   const livingActors = buildLivingSubseaActors(
     {
       titaniumMat,
@@ -1004,22 +1069,22 @@ export function buildMeridianSubseaScene(
     pickType: 'rov',
     pickId: 'ROV-TRITON-07',
     label: 'Triton ROV-07',
-    subtitle: 'Work-Class Deep-Sea Optical Splice ROV',
+    subtitle: 'Dual-Arm Work-Class Optical Splice ROV',
     worldPos: [0, -1.8, 0],
   } satisfies PickableHitMetadata;
-  livingActors.controlPodGroup.userData.pickMeta = {
-    pickType: 'ship',
-    pickId: 'ROV-PILOT-POD',
-    label: 'ROV Pilot Bridge Pod',
-    subtitle: 'Surface Operations Officer · Twin Joystick Console',
-    worldPos: [9.45, WATER_SURFACE_Y + 2.2, 2.35],
+  livingActors.auvGroup.userData.pickMeta = {
+    pickType: 'auv',
+    pickId: 'AUV-MERIDIAN-04',
+    label: 'AUV-Meridian-04',
+    subtitle: 'Autonomous Multibeam Sonar & DWDM Inspection Drone',
+    worldPos: [3.6, 1.85, -1.6],
   } satisfies PickableHitMetadata;
-  pickTargets.push(livingActors.rovGroup, livingActors.controlPodGroup);
+  pickTargets.push(livingActors.rovGroup, livingActors.auvGroup);
   calloutAnchors.push({
-    id: 'ROV-PILOT-POD',
-    worldPos: [9.45, WATER_SURFACE_Y + 3.6, 2.35],
-    title: 'ROV Pilot Bridge Pod',
-    subtitle: 'Twin Illuminated ROV Joystick Console',
+    id: 'AUV-MERIDIAN-04',
+    worldPos: [3.6, 2.6, -1.6],
+    title: 'AUV-Meridian-04',
+    subtitle: 'Autonomous Multibeam Sonar Inspection Torpedo',
   });
   cutawayGroup.add(livingActors.rootGroup);
 
@@ -1075,16 +1140,16 @@ export function buildMeridianSubseaScene(
   // Zero-allocation pre-allocated cubic-Bezier tubular umbilical (Ship Aft A-Frame -> Triton ROV-07)
   const umbilicalMat = registry.track(
     new THREE.MeshStandardMaterial({
-      color: '#eab308',
-      roughness: 0.42,
-      metalness: 0.35,
-      emissive: new THREE.Color('#854d0e'),
-      emissiveIntensity: 0.24,
+      color: '#facc15',
+      roughness: 0.36,
+      metalness: 0.42,
+      emissive: new THREE.Color('#b45309'),
+      emissiveIntensity: 0.52,
     }),
   );
   const UMB_SEGS = 22;
   const UMB_RADIAL = 6;
-  const UMB_RADIUS = 0.048;
+  const UMB_RADIUS = 0.064;
   const umbVertCount = (UMB_SEGS + 1) * (UMB_RADIAL + 1);
   const umbPositions = new Float32Array(umbVertCount * 3);
   const umbNormals = new Float32Array(umbVertCount * 3);
@@ -1129,16 +1194,18 @@ export function buildMeridianSubseaScene(
     umbRingSin[j] = Math.sin(theta);
   }
 
-  const rebuildUmbilicalIfDirty = (shipPos: THREE.Vector3, shipYaw: number, rovPos: THREE.Vector3): void => {
-    const sig = `${Math.round(shipPos.x * 5)},${Math.round(shipPos.z * 5)},${Math.round(rovPos.x * 5)},${Math.round(rovPos.y * 5)},${Math.round(rovPos.z * 5)}`;
+  const umbSheaveWorld = new THREE.Vector3();
+
+  const rebuildUmbilicalIfDirty = (rovPos: THREE.Vector3): void => {
+    shipGroup.updateMatrixWorld(true);
+    shipRig.sheaveMesh.getWorldPosition(umbSheaveWorld);
+
+    const ax = umbSheaveWorld.x;
+    const ay = umbSheaveWorld.y;
+    const az = umbSheaveWorld.z;
+    const sig = `${Math.round(ax * 6)},${Math.round(ay * 6)},${Math.round(az * 6)},${Math.round(rovPos.x * 5)},${Math.round(rovPos.y * 5)},${Math.round(rovPos.z * 5)}`;
     if (sig === lastUmbilicalSig) return;
     lastUmbilicalSig = sig;
-
-    const sinY = Math.sin(shipYaw);
-    const cosY = Math.cos(shipYaw);
-    const ax = shipPos.x + aFrameAnchorLocal.x * cosY + aFrameAnchorLocal.z * sinY;
-    const ay = shipPos.y + aFrameAnchorLocal.y;
-    const az = shipPos.z - aFrameAnchorLocal.x * sinY + aFrameAnchorLocal.z * cosY;
 
     const p0 = umbilicalPts[0].set(ax, ay, az);
     const p1 = umbilicalPts[1].set(
@@ -1411,7 +1478,7 @@ export function buildMeridianSubseaScene(
     livingActors.rovGroup.position.copy(rovPos);
     (bathyMat.uniforms.uRovPos.value as THREE.Vector3).copy(rovPos);
 
-    rebuildUmbilicalIfDirty(shipPos, shipHeading, rovPos);
+    rebuildUmbilicalIfDirty(rovPos);
 
     // Couple DWDM optical fiber glow & Kerr NLI saturation directly to launchPowerDbm vs P_opt!
     const deltaOpt = state.selectedBudget.launchPowerDbm - state.selectedBudget.optimalLaunchPowerDbm;
@@ -1550,15 +1617,19 @@ export function buildMeridianSubseaScene(
       );
       waterColumnMat.uniforms.uTime.value = elapsedSec;
 
-      // Gentle buoyant heave/roll on CS Rene Descartes matching Gerstner ocean surface
+      // Gentle buoyant heave/roll on CS Rene Descartes + articulated A-frame winch & radar sweep
       const swellY =
         Math.sin(shipPos.x * 0.48 + shipPos.z * 0.34 + elapsedSec * 1.45) * 0.1 +
         Math.sin(-shipPos.x * 0.32 + shipPos.z * 0.62 - elapsedSec * 1.85) * 0.06;
       shipGroup.position.y = WATER_SURFACE_Y + swellY;
       shipGroup.rotation.z = Math.sin(elapsedSec * 1.35) * 0.042;
       shipGroup.rotation.x = Math.cos(elapsedSec * 1.1) * 0.025;
+      shipRig.aFramePivot.rotation.x = -activePose.aFrameOutboardTilt;
+      shipRig.winchDrum.rotation.x += dt * activePose.winchSpinRate;
+      shipRig.radarScanner.rotation.y += dt * 2.25;
+      shipRig.deckLampMat.color.set(activePose.telemetryAccentHex);
 
-      // Wave 18 Living World Choreography: Pilot Officer, Triton ROV-07, Splice Arc, Emerald Pulses & Abyssal Fish
+      // Wave 21A Non-Human Living Subsea Actors: Triton ROV-07, AUV-Meridian-04, Pelagic Manta, Jellyfish & Fish
       livingActors.update(
         dt,
         elapsedSec,
@@ -1573,7 +1644,7 @@ export function buildMeridianSubseaScene(
         rovPos,
       );
       (bathyMat.uniforms.uRovPos.value as THREE.Vector3).copy(rovPos);
-      rebuildUmbilicalIfDirty(shipPos, shipHeading, rovPos);
+      rebuildUmbilicalIfDirty(rovPos);
 
       // Animate DWDM photon pulses & anchor-cut crimson shockwave
       const pulseSpeed = activePose.phase === 'OTDR_PING' ? 2.4 : activePose.phase === 'LINK_LIVE' ? 1.65 : 1.25;
@@ -1653,8 +1724,8 @@ export function buildMeridianSubseaScene(
         out.set(faultPos.x, faultPos.y + 0.95, faultPos.z);
         break;
       case 'SHIP_DECK':
-        // Frame ROV Pilot Control Pod & Bridge Officer alongside CS Rene Descartes!
-        out.set(8.6, WATER_SURFACE_Y + 2.0, 2.2);
+        // Frame CS Rene Descartes A-frame winch, golden umbilical & autonomous AUV-Meridian-04 sonar drone!
+        out.set(0.55, 2.75, -2.0);
         break;
     }
   };
@@ -1662,7 +1733,7 @@ export function buildMeridianSubseaScene(
   const getCameraTargetPos = (preset: CameraPreset, out: THREE.Vector3): void => {
     switch (preset) {
       case 'CUTAWAY':
-        // Tilted Hero 3/4 Bathymetric Ocean-Basin Cutaway framing slab, Ship, Pilot Control Pod & Triton ROV-07
+        // Tilted Hero 3/4 Bathymetric Ocean-Basin Cutaway framing slab, CS Rene Descartes, Triton ROV-07, AUV & pelagic life
         out.set(18.6, 13.6, 21.4);
         break;
       case 'GLOBAL':
@@ -1670,12 +1741,12 @@ export function buildMeridianSubseaScene(
         out.set(16.8, 6.2, 16.4);
         break;
       case 'ROV_MACRO':
-        // Dramatic close-up underwater macro beside glowing yellow Triton ROV-07, claws, optical splice arc & repeater
+        // Dramatic close-up underwater macro beside glowing yellow Triton ROV-07, dual arms, optical splice arc & repeater
         out.set(faultPos.x + 4.4, faultPos.y + 2.4, faultPos.z + 5.2);
         break;
       case 'SHIP_DECK':
-        // Hero close-up on ROV Pilot Officer inside illuminated Bridge Control Pod overlooking cable ship
-        out.set(13.2, WATER_SURFACE_Y + 3.4, 8.8);
+        // Hero close-up on CS Rene Descartes A-frame winch & starboard AUV-Meridian-04 multibeam drone
+        out.set(6.4, 6.15, 9.6);
         break;
     }
   };

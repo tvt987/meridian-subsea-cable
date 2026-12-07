@@ -21,8 +21,8 @@ export const SUBSEA_ACTIVITY_PHASES: readonly SubseaActivityPhaseMeta[] = [
     durationSec: 7.5,
     labelEn: "ROV Dive",
     labelVi: "Lặn Robot ROV",
-    telemetryEn: "TRITON-07 DESCENT · 2,420 M",
-    telemetryVi: "TRITON-07 ĐANG LẶN · 2,420 M",
+    telemetryEn: "TRITON-07 DESCENT · AUV SONAR",
+    telemetryVi: "TRITON-07 LẶN · AUV QUÉT SONAR",
     accentHex: "#22d3ee",
     recommendedRepairProgress: 64,
   },
@@ -45,8 +45,8 @@ export const SUBSEA_ACTIVITY_PHASES: readonly SubseaActivityPhaseMeta[] = [
     durationSec: 7.5,
     labelEn: "OTDR Ping",
     labelVi: "Đo Tín Hiệu OTDR",
-    telemetryEn: "COTDR SWEEP · 0.18 dB/km",
-    telemetryVi: "ĐO COTDR · 0.18 dB/km",
+    telemetryEn: "COTDR SWEEP · AUV VERIFY",
+    telemetryVi: "ĐO COTDR · AUV KIỂM CHỨNG",
     accentHex: "#34d399",
     recommendedRepairProgress: 84,
   },
@@ -81,6 +81,8 @@ export interface SubseaChoreographyPose {
   rovLateralTrim: number;
   /** Thruster rotor angular velocity (rad/s) */
   thrusterRpmRadPerSec: number;
+  /** ROV thruster vortex cavitation plume visibility [0..1] */
+  cavitationIntensity: number;
   /** Twin cyan volumetric spotlight beam opacity multiplier [0..1] */
   spotlightIntensity: number;
   /** Manipulator arm forward/downward reach [0..1] */
@@ -93,22 +95,24 @@ export interface SubseaChoreographyPose {
   otdrPulseIntensity: number;
   /** Emerald optical packet propagation speed along armored fiber */
   otdrPulseSpeed: number;
-  /** Radiant emerald clearance halo on pilot console + repeater [0..1] */
+  /** Radiant emerald clearance halo on repeater & AUV transponder [0..1] */
   emeraldClearanceHalo: number;
   /** Crimson fault shockwave / anchor hazard visibility [0..1] */
   faultHazardWeight: number;
-  /** Pilot joystick tilts in radians */
-  pilotJoystickLeftX: number;
-  pilotJoystickLeftZ: number;
-  pilotJoystickRightX: number;
-  pilotJoystickRightZ: number;
-  /** Pilot head & upper body natural animation */
-  pilotHeadYaw: number;
-  pilotHeadPitch: number;
-  pilotTorsoBreath: number;
-  pilotTorsoLean: number;
-  /** Active console accent color */
-  consoleAccentHex: string;
+  /** Autonomous AUV torpedo patrol cruise speed multiplier along emerald DWDM trunk */
+  auvSweepSpeed: number;
+  /** Autonomous AUV multibeam sonar swath & seabed scan-line intensity [0..1] */
+  auvSonarIntensity: number;
+  /** Autonomous AUV dorsal USBL acoustic pulse cadence toward CS Rene Descartes */
+  auvAcousticPulseRate: number;
+  /** CS Rene Descartes stern A-frame gantry crane outboard tilt angle (radians) */
+  aFrameOutboardTilt: number;
+  /** Stern hydraulic umbilical winch angular velocity (rad/s; +payout, -reel-in) */
+  winchSpinRate: number;
+  /** Pelagic manta ray & marine life current glide modulation */
+  pelagicGlideRate: number;
+  /** Active subsea robotics beacon & telemetry accent color */
+  telemetryAccentHex: string;
 }
 
 export function createInitialSubseaDirectorState(
@@ -189,6 +193,7 @@ export function createEmptyChoreographyPose(): SubseaChoreographyPose {
     rovDepthFraction: 0.65,
     rovLateralTrim: 0,
     thrusterRpmRadPerSec: 9.0,
+    cavitationIntensity: 0.72,
     spotlightIntensity: 0.9,
     armReach: 0.3,
     clawGrip: 0.15,
@@ -197,15 +202,13 @@ export function createEmptyChoreographyPose(): SubseaChoreographyPose {
     otdrPulseSpeed: 0.25,
     emeraldClearanceHalo: 0,
     faultHazardWeight: 1,
-    pilotJoystickLeftX: 0,
-    pilotJoystickLeftZ: 0,
-    pilotJoystickRightX: 0,
-    pilotJoystickRightZ: 0,
-    pilotHeadYaw: 0,
-    pilotHeadPitch: 0,
-    pilotTorsoBreath: 0,
-    pilotTorsoLean: 0,
-    consoleAccentHex: "#22d3ee",
+    auvSweepSpeed: 0.18,
+    auvSonarIntensity: 0.92,
+    auvAcousticPulseRate: 1.15,
+    aFrameOutboardTilt: 0.28,
+    winchSpinRate: 2.2,
+    pelagicGlideRate: 1.0,
+    telemetryAccentHex: "#22d3ee",
   };
 }
 
@@ -219,8 +222,9 @@ function smoothstep01(t: number): number {
 }
 
 /**
- * Pure deterministic choreographer mapping director state + clock into smooth actor poses.
- * Accepts an optional pre-allocated `out` object for zero-allocation 60 FPS rAF updates.
+ * Pure deterministic choreographer mapping director state + clock into smooth non-human actor poses:
+ * Triton-07 work-class ROV, AUV-Meridian-04 multibeam drone, CS Rene Descartes A-frame winch,
+ * and deep-sea pelagic wildlife. Mutates optional pre-allocated `out` object (zero GC in rAF).
  */
 export function evaluateSubseaChoreography(
   state: SubseaDirectorState,
@@ -229,19 +233,19 @@ export function evaluateSubseaChoreography(
 ): SubseaChoreographyPose {
   const meta = getSubseaPhaseMeta(state.activePhase);
   const localT = clamp01(state.phaseElapsedSec / meta.durationSec);
-  const breath = Math.sin(elapsedSec * 2.15) * 0.5 + 0.5;
 
   out.phase = state.activePhase;
-  out.consoleAccentHex = meta.accentHex;
-  out.pilotTorsoBreath = breath;
+  out.telemetryAccentHex = meta.accentHex;
+  out.pelagicGlideRate = 1.0;
 
   switch (state.activePhase) {
     case "ROV_DIVE": {
-      // Smooth continuous dive from mid-water down toward the faulted repeater
+      // Triton-07 dives from mid-water toward faulted repeater while A-frame pays out umbilical & AUV sweeps trench
       const diveCurve = smoothstep01(0.32 + localT * 0.62);
       out.rovDepthFraction = 0.44 + diveCurve * 0.46;
       out.rovLateralTrim = Math.sin(elapsedSec * 1.15) * 0.22;
       out.thrusterRpmRadPerSec = 13.5;
+      out.cavitationIntensity = 0.92;
       out.spotlightIntensity = 0.94 + Math.sin(elapsedSec * 2.6) * 0.06;
       out.armReach = 0.28 + diveCurve * 0.24;
       out.clawGrip = 0.14;
@@ -250,22 +254,21 @@ export function evaluateSubseaChoreography(
       out.otdrPulseSpeed = 0.22;
       out.emeraldClearanceHalo = 0.0;
       out.faultHazardWeight = 1.0;
-      // Pilot actively steering descent thrusters
-      out.pilotJoystickLeftX = Math.sin(elapsedSec * 1.9) * 0.24;
-      out.pilotJoystickLeftZ = 0.16 + Math.cos(elapsedSec * 1.4) * 0.12;
-      out.pilotJoystickRightX = Math.cos(elapsedSec * 1.7) * 0.18;
-      out.pilotJoystickRightZ = -0.14 + Math.sin(elapsedSec * 2.1) * 0.11;
-      out.pilotHeadYaw = -0.14 + Math.sin(elapsedSec * 0.95) * 0.16;
-      out.pilotHeadPitch = 0.09 + Math.sin(elapsedSec * 1.2) * 0.04;
-      out.pilotTorsoLean = 0.05;
+      // AUV active high-resolution multibeam trench scouting + A-frame winch paying out
+      out.auvSweepSpeed = 0.22;
+      out.auvSonarIntensity = 0.96 + Math.sin(elapsedSec * 3.2) * 0.04;
+      out.auvAcousticPulseRate = 1.35;
+      out.aFrameOutboardTilt = 0.34 + Math.sin(elapsedSec * 0.9) * 0.025;
+      out.winchSpinRate = 2.6;
       break;
     }
 
     case "CABLE_SPLICE": {
-      // ROV locks snugly over faulted repeater housing; claws clamp & bright cyan-gold arc welds fiber
+      // Triton-07 clamps repeater housing with twin articulated manipulators & strikes 1550 nm arc-fusion weld
       out.rovDepthFraction = 0.985;
       out.rovLateralTrim = Math.sin(elapsedSec * 2.4) * 0.03;
       out.thrusterRpmRadPerSec = 8.4;
+      out.cavitationIntensity = 0.56;
       out.spotlightIntensity = 1.0;
       out.armReach = 1.0;
       out.clawGrip = 0.96 + Math.sin(elapsedSec * 5.0) * 0.04;
@@ -274,22 +277,21 @@ export function evaluateSubseaChoreography(
       out.otdrPulseSpeed = 0.34;
       out.emeraldClearanceHalo = 0.08;
       out.faultHazardWeight = 0.35;
-      // Pilot micro-precision dual-arm manipulator control
-      out.pilotJoystickLeftX = Math.sin(elapsedSec * 3.1) * 0.12;
-      out.pilotJoystickLeftZ = 0.24 + Math.sin(elapsedSec * 2.4) * 0.07;
-      out.pilotJoystickRightX = -Math.sin(elapsedSec * 2.8) * 0.12;
-      out.pilotJoystickRightZ = 0.22 + Math.cos(elapsedSec * 2.9) * 0.07;
-      out.pilotHeadYaw = -0.18 + Math.sin(elapsedSec * 1.1) * 0.07;
-      out.pilotHeadPitch = 0.14 + Math.sin(elapsedSec * 1.8) * 0.03;
-      out.pilotTorsoLean = 0.11;
+      // AUV holds slow inspection loiter monitoring emerald bypass corridor; winch holds tension
+      out.auvSweepSpeed = 0.14;
+      out.auvSonarIntensity = 0.78;
+      out.auvAcousticPulseRate = 0.95;
+      out.aFrameOutboardTilt = 0.38;
+      out.winchSpinRate = 0.15;
       break;
     }
 
     case "OTDR_PING": {
-      // ROV hovers slightly higher for optical inspection while high-speed emerald OTDR pulses race across seabed
+      // Triton-07 hovers for optical verification while AUV sweeps emerald DWDM trunk synchronized with COTDR bursts
       out.rovDepthFraction = 0.76 + Math.sin(elapsedSec * 1.4) * 0.03;
       out.rovLateralTrim = Math.sin(elapsedSec * 0.9) * 0.32;
       out.thrusterRpmRadPerSec = 9.5;
+      out.cavitationIntensity = 0.68;
       out.spotlightIntensity = 0.84;
       out.armReach = 0.48;
       out.clawGrip = 0.22;
@@ -298,23 +300,22 @@ export function evaluateSubseaChoreography(
       out.otdrPulseSpeed = 0.95;
       out.emeraldClearanceHalo = 0.44 + 0.16 * Math.sin(elapsedSec * 4.2);
       out.faultHazardWeight = 0.0;
-      // Pilot checks left & right OTDR holo displays with confident scanning
-      out.pilotJoystickLeftX = Math.sin(elapsedSec * 1.2) * 0.09;
-      out.pilotJoystickLeftZ = 0.04;
-      out.pilotJoystickRightX = Math.cos(elapsedSec * 1.3) * 0.11;
-      out.pilotJoystickRightZ = 0.06;
-      out.pilotHeadYaw = Math.sin(elapsedSec * 1.35) * 0.24;
-      out.pilotHeadPitch = 0.06 + Math.sin(elapsedSec * 2.4) * 0.05;
-      out.pilotTorsoLean = 0.04;
+      // AUV fast corridor verification pass + rapid acoustic USBL uplink pings
+      out.auvSweepSpeed = 0.31;
+      out.auvSonarIntensity = 1.0;
+      out.auvAcousticPulseRate = 1.85;
+      out.aFrameOutboardTilt = 0.26;
+      out.winchSpinRate = -0.65;
       break;
     }
 
     case "LINK_LIVE": {
-      // Emerald clearance halo lights pilot console & repeater as Triton ROV-07 ascends smoothly
+      // Emerald clearance halo illuminates repaired repeater as A-frame winch reels Triton-07 smoothly upward
       const ascentCurve = smoothstep01(localT);
       out.rovDepthFraction = 0.56 - ascentCurve * 0.34;
       out.rovLateralTrim = Math.sin(elapsedSec * 0.8) * 0.18;
       out.thrusterRpmRadPerSec = 14.8;
+      out.cavitationIntensity = 1.0;
       out.spotlightIntensity = 0.72;
       out.armReach = 0.22;
       out.clawGrip = 0.1;
@@ -323,14 +324,13 @@ export function evaluateSubseaChoreography(
       out.otdrPulseSpeed = 0.58;
       out.emeraldClearanceHalo = 0.88 + 0.12 * Math.sin(elapsedSec * 3.0);
       out.faultHazardWeight = 0.0;
-      // Pilot smoothly retracts joysticks & gives confident approving nod
-      out.pilotJoystickLeftX = Math.sin(elapsedSec * 1.0) * 0.08;
-      out.pilotJoystickLeftZ = -0.18;
-      out.pilotJoystickRightX = Math.cos(elapsedSec * 1.0) * 0.08;
-      out.pilotJoystickRightZ = -0.16;
-      out.pilotHeadYaw = 0.04 + Math.sin(elapsedSec * 0.85) * 0.14;
-      out.pilotHeadPitch = -0.02 + Math.sin(elapsedSec * 2.8) * 0.065;
-      out.pilotTorsoLean = 0.0;
+      // A-frame pivots inboard while hydraulic winch reels in umbilical; AUV cruises emerald verification sweep
+      out.auvSweepSpeed = 0.24;
+      out.auvSonarIntensity = 0.82;
+      out.auvAcousticPulseRate = 1.25;
+      out.aFrameOutboardTilt = 0.14 - ascentCurve * 0.06;
+      out.winchSpinRate = -3.1;
+      out.pelagicGlideRate = 1.15;
       break;
     }
   }

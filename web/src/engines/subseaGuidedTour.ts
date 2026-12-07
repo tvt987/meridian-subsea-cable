@@ -2,7 +2,7 @@ import type { SubseaActivityPhaseId } from "../engine/subseaActivityDirector";
 import type { CameraPreset } from "../engine/types";
 
 export type SubseaTourStopId =
-  | "SHIP_DECK_PILOT"
+  | "SHIP_DECK_AUV"
   | "TRITON_ROV_SPLICE"
   | "BAB_EL_MANDEB_REPEATER"
   | "GLOBAL_TRUNK_CORRIDOR";
@@ -32,24 +32,24 @@ export const MAX_TOUR_DT = 0.05;
 
 export const SUBSEA_TOUR_STOPS: readonly SubseaTourStopMeta[] = [
   {
-    id: "SHIP_DECK_PILOT",
+    id: "SHIP_DECK_AUV",
     index: 0,
     code: "1/4",
     durationSec: 5.5,
     cameraPreset: "SHIP_DECK",
     recommendedPhase: "ROV_DIVE",
     anchorMode: "world",
-    lookAt: [8.6, 6.55, 2.2],
-    yawStart: 0.48,
-    yawEnd: 0.72,
-    pitchStart: 0.19,
-    pitchEnd: 0.24,
-    radiusStart: 8.7,
-    radiusEnd: 8.0,
-    labelEn: "Cable Ship Deck & Subsea Pilot",
-    labelVi: "Boong Tàu Cáp & Phi Công ROV",
-    captionEn: "CS Rene Descartes A-frame launch & illuminated twin-joystick ROV bridge",
-    captionVi: "Cần cẩu chữ A CS Rene Descartes & buồng lái ROV hai cần điều khiển",
+    lookAt: [0.55, 2.75, -2.0],
+    yawStart: 0.44,
+    yawEnd: 0.68,
+    pitchStart: 0.25,
+    pitchEnd: 0.32,
+    radiusStart: 13.6,
+    radiusEnd: 12.2,
+    labelEn: "CS Rene Descartes & AUV Drone",
+    labelVi: "Tàu Cáp Descartes & Drone AUV",
+    captionEn: "Articulated A-frame umbilical winch & autonomous AUV multibeam trench sweep",
+    captionVi: "Cần cẩu chữ A thả cáp rốn & drone AUV tự hành quét sonar đáy biển",
   },
   {
     id: "TRITON_ROV_SPLICE",
@@ -68,8 +68,8 @@ export const SUBSEA_TOUR_STOPS: readonly SubseaTourStopMeta[] = [
     radiusEnd: 6.4,
     labelEn: "Triton-07 Deep-Sea ROV Splice",
     labelVi: "Robot Triton-07 Hàn Nối Cáp",
-    captionEn: "Work-class manipulators clamping 1550 nm optical fusion arc at -2,420 m",
-    captionVi: "Cánh tay thủy lực giữ ống nối & hàn hồ quang sợi 1550 nm ở độ sâu 2.420 m",
+    captionEn: "Dual-arm manipulators clamping 1550 nm optical fusion arc at -2,420 m",
+    captionVi: "Hai cánh tay thủy lực giữ ống nối & hàn hồ quang sợi 1550 nm ở độ sâu 2.420 m",
   },
   {
     id: "BAB_EL_MANDEB_REPEATER",
@@ -88,8 +88,8 @@ export const SUBSEA_TOUR_STOPS: readonly SubseaTourStopMeta[] = [
     radiusEnd: 18.5,
     labelEn: "Bab el-Mandeb Trench Repeater",
     labelVi: "Trạm Khuếch Đại Rãnh Bab el-Mandeb",
-    captionEn: "Titanium EDFA repeaters, MBES sonar swath & high-speed COTDR sweep",
-    captionVi: "Trạm EDFA titan, quét sonar MBES & xung kiểm tra COTDR tốc độ cao",
+    captionEn: "Titanium EDFA repeaters, AUV sonar verification & high-speed COTDR sweep",
+    captionVi: "Trạm EDFA titan, AUV kiểm chứng sonar & xung kiểm tra COTDR tốc độ cao",
   },
   {
     id: "GLOBAL_TRUNK_CORRIDOR",
